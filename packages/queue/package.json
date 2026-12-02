@@ -1,0 +1,25 @@
+{
+  "name": "@avp/queue",
+  "version": "0.0.0",
+  "private": true,
+  "description": "BullMQ queue names, payloads, factories",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@avp/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "bullmq": "^6.7.10",
+    "ioredis": "^6.0.0"
+  }
+}

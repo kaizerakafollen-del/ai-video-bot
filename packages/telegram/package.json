@@ -1,0 +1,21 @@
+{
+  "name": "@avp/telegram",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Telegram initData / Stars helpers (Phase 3-4)",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@avp/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

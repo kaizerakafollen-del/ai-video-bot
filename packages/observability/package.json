@@ -1,0 +1,25 @@
+{
+  "name": "@avp/observability",
+  "version": "0.0.0",
+  "private": true,
+  "description": "pino logger, redaction, request id",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@avp/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "pino": "^10.4.0",
+    "pino-pretty": "^13.2.0"
+  }
+}

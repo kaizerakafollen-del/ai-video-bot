@@ -1,0 +1,24 @@
+{
+  "name": "@avp/config",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Zod env schema, loadConfig() fail-fast",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@avp/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}
