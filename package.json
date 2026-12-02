@@ -1,0 +1,40 @@
+{
+  "name": "ai-video-platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.14.0",
+  "engines": {
+    "node": ">=22.12 <23"
+  },
+  "scripts": {
+    "build": "pnpm -r run build",
+    "typecheck": "pnpm -r run typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "check": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
+    "db:generate": "pnpm --filter @avp/db run generate",
+    "db:migrate:dev": "pnpm --filter @avp/db run migrate:dev",
+    "db:migrate:deploy": "pnpm --filter @avp/db run migrate:deploy",
+    "db:migrate:status": "pnpm --filter @avp/db run migrate:status",
+    "dev:api": "pnpm --filter @avp/api run dev",
+    "dev:worker": "pnpm --filter @avp/worker run dev",
+    "dev:mini-app": "pnpm --filter @avp/mini-app run dev"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.7",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "eslint-plugin-vue": "^10.13.0",
+    "globals": "^17.0.0",
+    "prettier": "^3.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2",
+    "vue-eslint-parser": "^10.4.2"
+  }
+}

@@ -1,0 +1,9 @@
+pnpm-lock.yaml
+packages/db/src/generated
+packages/db/prisma/migrations
+dist
+coverage
+docs/TZ.md
+
+# Docs/spec are hand-formatted (wide tables); keep prettier on code only.
+*.md
