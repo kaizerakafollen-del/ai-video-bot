@@ -1,0 +1,121 @@
+# Local / single-VPS stack (ТЗ §12, ADR-0005). Usage:
+#   cp .env.example .env   # set POSTGRES_PASSWORD
+#   docker compose up -d --build
+# Only `caddy` publishes public ports. Postgres/Redis are bound to 127.0.0.1 for local tooling.
+
+name: avp
+
+x-app-env: &app-env
+  NODE_ENV: production
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  APP_VERSION: ${APP_VERSION:-0.1.0-dev}
+  DATABASE_URL: postgresql://${POSTGRES_USER:-avp}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-avp}?schema=public
+  REDIS_URL: redis://redis:6379
+  PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost}
+  TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+  TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+  PROVIDER_MODE: ${PROVIDER_MODE:-mock}
+  ALLOW_PAID_PROVIDER_CALLS: ${ALLOW_PAID_PROVIDER_CALLS:-false}
+  FAL_KEY: ${FAL_KEY:-}
+  MOCK_PROVIDER_LATENCY_MS: ${MOCK_PROVIDER_LATENCY_MS:-5000}
+  SHUTDOWN_TIMEOUT_MS: ${SHUTDOWN_TIMEOUT_MS:-15000}
+
+x-app-build: &app-build
+  context: .
+  dockerfile: infra/docker/Dockerfile
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-avp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-avp}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - '127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # BullMQ requires noeviction; AOF so queued jobs survive restarts.
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    volumes:
+      - redisdata:/data
+    ports:
+      - '127.0.0.1:${REDIS_HOST_PORT:-6379}:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: { <<: *app-build, target: migrate }
+    image: avp/migrate:local
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-avp}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-avp}?schema=public
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: 'no'
+
+  api:
+    build: { <<: *app-build, target: api }
+    image: avp/api:local
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      API_HOST: 0.0.0.0
+      API_PORT: 3000
+      TRUST_PROXY: 'true'
+    expose: ['3000']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  worker:
+    build: { <<: *app-build, target: worker }
+    image: avp/worker:local
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      WORKER_HEALTH_PORT: 3001
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  mini-app:
+    build: { <<: *app-build, target: mini-app }
+    image: avp/mini-app:local
+    restart: unless-stopped
+    expose: ['8080']
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:-:80}
+    ports:
+      - '${HTTP_PORT:-80}:80'
+      - '${HTTPS_PORT:-443}:443'
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api: { condition: service_healthy }
+      mini-app: { condition: service_started }
+
+volumes:
+  pgdata:
+  redisdata:
+  caddy_data:
+  caddy_config:

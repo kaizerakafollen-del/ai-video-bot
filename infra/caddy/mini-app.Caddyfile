@@ -1,0 +1,18 @@
+# Internal static server for the Mini App SPA (reached only via the edge Caddy).
+{
+	admin off
+}
+
+:8080 {
+	root * /srv
+	encode zstd gzip
+
+	# Hashed assets are immutable; everything else (SPA entry) must be revalidated.
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	@entry not path /assets/*
+	header @entry Cache-Control "no-cache"
+
+	try_files {path} /index.html
+	file_server
+}

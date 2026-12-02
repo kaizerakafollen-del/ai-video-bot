@@ -1,0 +1,32 @@
+# Edge reverse proxy (ADR-0005). The only service with published ports.
+# CADDY_SITE_ADDRESS=":80" for local HTTP; set a real domain to get automatic HTTPS.
+{
+	admin off
+}
+
+{$CADDY_SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		# No X-Frame-Options: the Mini App is rendered inside Telegram's WebView/iframe.
+	}
+
+	request_body {
+		max_size 2MB
+	}
+
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+
+	handle {
+		reverse_proxy mini-app:8080
+	}
+
+	log {
+		format json
+	}
+}
