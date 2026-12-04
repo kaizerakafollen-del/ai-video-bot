@@ -14,6 +14,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
     "check": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
     "db:generate": "pnpm --filter @avp/db run generate",
     "db:migrate:dev": "pnpm --filter @avp/db run migrate:dev",

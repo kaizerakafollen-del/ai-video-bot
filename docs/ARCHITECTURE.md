@@ -216,3 +216,5 @@ Docker Compose (ADR-0005): `caddy` (единственный публичный,
 | [0005](adr/0005-reverse-proxy-caddy.md) | Caddy вместо Nginx |
 | [0006](adr/0006-provider-gateway-fal.md) | fal.ai как gateway MVP; mock-провайдер до разрешения на платные вызовы |
 | [0007](adr/0007-prisma-raw-sql-constraints.md) | Prisma + raw SQL для триггеров/частичных индексов/CHECK |
+| [0008](adr/0008-system-account-hot-rows.md) | Предложено: без `cached_*` на SYSTEM-счетах (горячая строка) |
+| [0009](adr/0009-telegram-webhook-contract.md) | Предложено: контракт Telegram webhook (sync/async, идемпотентность) |
