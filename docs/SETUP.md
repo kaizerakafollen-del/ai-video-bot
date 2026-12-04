@@ -60,7 +60,52 @@ pnpm format:check
 pnpm db:migrate:status
 ```
 
-## 5. Сброс
+## 5. Telegram (Phase 3a)
+
+Бот создаётся в [@BotFather](https://t.me/BotFather): `/newbot` → имя → username (оканчивается на `bot`) → токен. Для разработки заведите **отдельного приватного тестового бота**; боевой бот и его токен позже. Пошаговый план запуска: [LAUNCH_GUIDE.md](LAUNCH_GUIDE.md).
+
+Токен и секрет webhook — только в `.env` (в Git не попадают, ни в чат, ни в логи):
+
+```bash
+TELEGRAM_BOT_TOKEN=<токен от BotFather>
+TELEGRAM_WEBHOOK_SECRET=<случайная строка 32+ символов, например: openssl rand -hex 32>
+```
+
+Без этих переменных `api` запускается, но `/api/auth/telegram`, `/api/consent` и `/api/telegram/webhook` отвечают 503 (в логе при старте будет предупреждение).
+
+### Что уже работает в Phase 3a
+
+- `POST /api/telegram/webhook`: проверка заголовка `X-Telegram-Bot-Api-Secret-Token`, дедупликация по `update_id` в `webhook_events`, передача апдейта обработчику (пока обработчика бота нет: апдейты только записываются). Ответ всегда 200 для принятого апдейта.
+- `POST /api/auth/telegram`: заголовок `Authorization: tma <initData>`, проверка HMAC и `auth_date` (24 часа), регистрация пользователя, USER-кошелька, ответ с признаком «нужно согласие».
+- `POST /api/consent`: запись согласия с условиями (`user_consents`), только для актуальных версий документов (`CURRENT_TERMS_VERSION`, `CURRENT_PRIVACY_VERSION` в `packages/contracts`, пока заглушки).
+
+Бот пока **не отвечает** на `/start`: обработчики grammY появятся в Phase 3b.
+
+### Проверка webhook вручную
+
+```bash
+curl -i -X POST http://localhost/api/telegram/webhook \
+  -H 'content-type: application/json' \
+  -H "x-telegram-bot-api-secret-token: $TELEGRAM_WEBHOOK_SECRET" \
+  -d '{"update_id": 1, "message": {"text": "/start"}}'
+# 200 {"ok":true}; повтор того же update_id → {"ok":true,"duplicate":true}; без заголовка → 401
+```
+
+### Регистрация webhook у Telegram
+
+Нужен публичный HTTPS-адрес. Для локальной разработки используйте туннель (например, `cloudflared tunnel --url http://localhost:80`) или тестовый домен с `CADDY_SITE_ADDRESS`. Затем один раз:
+
+```bash
+curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
+  --data-urlencode "url=https://<ваш-адрес>/api/telegram/webhook" \
+  --data-urlencode "secret_token=$TELEGRAM_WEBHOOK_SECRET" \
+  --data-urlencode 'allowed_updates=["message","callback_query","pre_checkout_query"]'
+curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getWebhookInfo"   # last_error_message должно быть пустым
+```
+
+Не вставляйте токен в историю shell на общих машинах и не публикуйте вывод `getWebhookInfo` с URL туннеля.
+
+## 6. Сброс
 
 ```bash
 docker compose down -v   # удаляет тома (БД и Redis)

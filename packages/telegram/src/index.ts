@@ -1,7 +1,10 @@
 /**
- * Telegram helpers: initData validation and Stars helpers arrive in Phase 3–4
- * (docs/SECURITY.md, docs/WALLET_SPECIFICATION.md).
+ * Telegram helpers (docs/SECURITY.md, docs/WALLET_SPECIFICATION.md):
+ * initData validation and webhook secret check (Phase 3), Stars helpers (Phase 4).
  */
+
+export * from './init-data.js';
+export * from './webhook-secret.js';
 
 /** Telegram requires answerPreCheckoutQuery within 10 seconds. */
 export const PRE_CHECKOUT_DEADLINE_MS = 10_000;

@@ -3,6 +3,8 @@ import { createPrismaClient, pingDatabase } from '@avp/db';
 import { createLogger } from '@avp/observability';
 import { Redis } from 'ioredis';
 import { buildApp } from './app.js';
+import { createPrismaAuthStore } from './modules/auth/prisma-store.js';
+import { createPrismaWebhookEventStore } from './modules/telegram/prisma-store.js';
 
 const config = loadConfig();
 const logger = createLogger({ service: 'api', level: config.LOG_LEVEL, pretty: config.LOG_PRETTY });
@@ -15,9 +17,29 @@ const redis = new Redis(config.REDIS_URL, {
 });
 redis.on('error', (err) => logger.warn({ err: err.message }, 'redis connection error'));
 
+if (!config.TELEGRAM_BOT_TOKEN) {
+  logger.warn('TELEGRAM_BOT_TOKEN is not set: /api/auth/telegram and /api/consent answer 503');
+}
+if (!config.TELEGRAM_WEBHOOK_SECRET) {
+  logger.warn('TELEGRAM_WEBHOOK_SECRET is not set: /api/telegram/webhook answers 503');
+}
+
 const app = await buildApp({
   config,
   logger,
+  telegram: {
+    botToken: config.TELEGRAM_BOT_TOKEN,
+    webhookSecret: config.TELEGRAM_WEBHOOK_SECRET,
+    authStore: createPrismaAuthStore(prisma),
+    webhookEvents: createPrismaWebhookEventStore(prisma),
+    // Bot handlers (grammY) are mounted here in Phase 3b; until then updates are only recorded.
+    onUpdate: async (update) => {
+      logger.debug(
+        { updateId: update.update_id, kinds: Object.keys(update).filter((k) => k !== 'update_id') },
+        'telegram update received (no handlers yet)',
+      );
+    },
+  },
   probes: {
     postgres: () => pingDatabase(prisma),
     redis: async () => {

@@ -50,7 +50,7 @@ ADR-0001 и `ARCHITECTURE.md` уже решили структуру: `apps/bot`
 
 ## Действия
 
-1. [ ] `packages/telegram`: проверка secret token, типы апдейтов, валидация `initData` (HMAC, TTL `auth_date`).
-2. [ ] `apps/bot`: `createBot(deps)`, подключение в `apps/api`.
-3. [ ] Дедупликация `update_id` через `webhook_events`.
-4. [ ] Тесты: повторный `successful_payment` не создаёт вторую проводку; `pre_checkout_query` отвечает быстро.
+1. [x] `packages/telegram`: проверка secret token, валидация `initData` (HMAC, TTL `auth_date`) — Phase 3a.
+2. [ ] `apps/bot`: `createBot(deps)`, подключение в `apps/api` как `onUpdate` — Phase 3b.
+3. [x] Дедупликация `update_id` через `webhook_events` — Phase 3a (`apps/api/src/modules/telegram`).
+4. [ ] Тесты: повторный `successful_payment` не создаёт вторую проводку; `pre_checkout_query` отвечает быстро — Phase 4.

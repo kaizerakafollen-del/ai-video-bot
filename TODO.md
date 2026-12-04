@@ -2,13 +2,22 @@
 
 Порядок — по §13 ТЗ. Отмечайте выполненное и переносите итоги в `CURRENT_STATE.md`.
 
-## Phase 3 — Telegram (следующая)
+## Phase 3 — Telegram
 
-- [ ] Документация по настройке BotFather (`docs/SETUP.md` / `DEPLOYMENT.md`); тестовый бот — только приватный.
-- [ ] `apps/bot` на grammY: `/start`, `/help`, webhook через api (секрет в заголовке).
-- [ ] Валидация `initData` (HMAC, `auth_date` TTL) в `packages/telegram` с тестами.
-- [ ] Регистрация пользователя, создание USER wallet account, согласие с условиями (`user_consents`).
-- [ ] Mini-app: Telegram WebApp SDK, тема, авторизация через `initData`.
+### 3a — безопасное ядро (сделано, PR `feat/phase3a-telegram-auth`)
+
+- [x] Документация по настройке BotFather: [docs/SETUP.md](docs/SETUP.md) §5; тестовый бот — только приватный.
+- [x] Валидация `initData` (HMAC, `auth_date` TTL) в `packages/telegram` с тестами (known-answer вектор из независимой реализации).
+- [x] Регистрация пользователя, создание USER wallet account, согласие с условиями (`user_consents`): `POST /api/auth/telegram`, `POST /api/consent`.
+- [x] Webhook `POST /api/telegram/webhook`: секрет в заголовке, дедупликация `update_id` (ADR-0009).
+
+### 3b — бот и Mini App (следующая)
+
+- [ ] `apps/bot` на grammY: `createBot(deps)`, `/start`, `/help`, монтирование в `api` как `onUpdate` (ADR-0009). Нужна новая зависимость: `pnpm --filter @avp/bot add grammy` (обновит `pnpm-lock.yaml`).
+- [ ] Mini-app: Telegram WebApp SDK, тема, авторизация через `initData` (`Authorization: tma …`), экран согласия.
+- [ ] Реальные тексты Terms и Privacy Policy; заменить заглушки версий в `packages/contracts/src/consent.ts` (без этого платный запуск невозможен).
+- [ ] Rate limit на `/api/auth/*`, `/api/consent`, `/api/telegram/webhook`.
+- [ ] Повторная обработка апдейтов со статусом `FAILED` (maintenance).
 
 ## Phase 4 — Wallet и Stars
 

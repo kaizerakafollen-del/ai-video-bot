@@ -1,14 +1,20 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 // Integration tests: need a real Postgres with migrations applied (DATABASE_URL).
 // Run: pnpm test:integration. Not part of `pnpm test` / `pnpm check`.
 //
-// Deliberately NO `resolve.conditions` / `ssr.resolve` overrides (unlike vitest.config.ts):
-// these tests import only relative paths plus external packages. Custom conditions made Vitest
-// resolve `pg` / `pg-pool` inconsistently ("Class extends value [object Module]").
+// Deliberately NO `resolve.conditions` / `ssr.resolve` overrides (unlike vitest.config.ts): custom
+// conditions made Vitest resolve `pg` / `pg-pool` inconsistently ("Class extends value [object
+// Module]"). The one workspace package the tests need is aliased to its sources instead.
 export default defineConfig({
+  resolve: {
+    alias: {
+      '@avp/db': fileURLToPath(new URL('./packages/db/src/index.ts', import.meta.url)),
+    },
+  },
   test: {
-    include: ['{apps,packages}/*/test/**/*.integration.test.ts'],
+    include: ['{apps,packages}/*/{src,test}/**/*.integration.test.ts'],
     environment: 'node',
     testTimeout: 30_000,
     hookTimeout: 30_000,
