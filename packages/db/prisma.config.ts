@@ -15,5 +15,7 @@ export default defineConfig({
   datasource: {
     // `prisma generate` must work without a database (Docker build), so no hard env() here.
     url: process.env.DATABASE_URL ?? '',
+    // Only needed for `prisma migrate diff --from-migrations` (CI drift check).
+    shadowDatabaseUrl: process.env.SHADOW_DATABASE_URL,
   },
 });

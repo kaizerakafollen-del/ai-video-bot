@@ -1,0 +1,131 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CHECKPOINT_DISABLE: '1'
+  # В CI платные вызовы провайдера невозможны (см. AGENTS.md).
+  PROVIDER_MODE: mock
+  ALLOW_PAID_PROVIDER_CALLS: 'false'
+
+jobs:
+  check:
+    name: lint, typecheck, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # версия из поля packageManager
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm format:check
+
+  integration:
+    name: integration tests (Postgres + Redis)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: avp
+          POSTGRES_PASSWORD: avp_ci
+          POSTGRES_DB: avp_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U avp -d avp_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://avp:avp_ci@localhost:5432/avp_test?schema=public
+      REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      # Применяются реальные миграции, включая ручную ledger_constraints.
+      - run: pnpm db:migrate:deploy
+      # Seed идемпотентен: второй запуск не должен ничего дублировать или падать.
+      - run: pnpm --filter @avp/db run seed
+      - run: pnpm --filter @avp/db run seed
+      - run: pnpm test:integration
+
+  schema-drift:
+    name: prisma schema drift (informational)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Пока informational: ручные объекты (триггеры, CHECK, частичные индексы из ledger_constraints,
+    # ADR-0007) Prisma может показывать как расхождение. Уберите continue-on-error после первого
+    # зелёного прогона или после уточнения команды.
+    continue-on-error: true
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: avp
+          POSTGRES_PASSWORD: avp_ci
+          POSTGRES_DB: avp_shadow
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U avp -d avp_shadow"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://avp:avp_ci@localhost:5432/avp_drift?schema=public
+      SHADOW_DATABASE_URL: postgresql://avp:avp_ci@localhost:5432/avp_shadow?schema=public
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: PGPASSWORD=avp_ci psql -h localhost -U avp -d avp_shadow -c 'CREATE DATABASE avp_drift'
+      - run: >-
+          pnpm --filter @avp/db exec prisma migrate diff
+          --from-migrations prisma/migrations
+          --to-schema prisma/schema.prisma
+          --exit-code
+
+  docker-build:
+    name: docker images build (no push)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [api, worker, migrate, mini-app]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - run: docker build -f infra/docker/Dockerfile --target ${{ matrix.target }} -t avp-${{ matrix.target }}:ci .

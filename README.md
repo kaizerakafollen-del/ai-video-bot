@@ -37,6 +37,7 @@ curl http://localhost/api/ready   # {"status":"ready",...}
 
 ```bash
 pnpm check              # lint + typecheck + test + build
+pnpm test:integration   # ограничения ledger против реального Postgres (нужен DATABASE_URL)
 pnpm db:migrate:deploy  # применить миграции
 pnpm --filter @avp/db run seed
 pnpm dev:api | dev:worker | dev:mini-app
@@ -50,4 +51,5 @@ pnpm dev:api | dev:worker | dev:mini-app
 - Схема БД: [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md), [docs/ER_DIAGRAM.md](docs/ER_DIAGRAM.md)
 - Провайдеры и цены: [docs/PROVIDERS_RESEARCH.md](docs/PROVIDERS_RESEARCH.md), [docs/UNIT_ECONOMICS.md](docs/UNIT_ECONOMICS.md)
 - Безопасность: [docs/SECURITY.md](docs/SECURITY.md); compliance — [docs/COMPLIANCE_CHECKLIST.md](docs/COMPLIANCE_CHECKLIST.md)
+- Запуск для пользователей (BotFather, webhook, Stars, провайдер): [docs/LAUNCH_GUIDE.md](docs/LAUNCH_GUIDE.md)
 - Для AI-агентов: [AGENTS.md](AGENTS.md)

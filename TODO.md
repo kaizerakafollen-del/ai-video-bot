@@ -13,7 +13,8 @@
 ## Phase 4 — Wallet и Stars
 
 - [ ] Wallet-сервис в `packages/wallet`: posting транзакций, hold/capture/release, обновление `cached_*` в одной транзакции.
-- [ ] Интеграционные тесты против реального Postgres (testcontainers или compose), включая триггеры ledger.
+- [x] Интеграционные тесты ограничений ledger против реального Postgres: `packages/db/test/ledger.integration.test.ts` (`pnpm test:integration`).
+- [ ] Интеграционные тесты самого wallet-сервиса (hold/capture/release, идемпотентность) — по тому же шаблону.
 - [ ] Инвойсы Stars, `pre_checkout_query`, `successful_payment`, идемпотентность по `telegram_payment_charge_id`.
 - [ ] Хранение quotes (`generation_quotes`) и цены из `pricing`.
 
@@ -33,5 +34,17 @@
 ## Техдолг
 
 - [ ] Метрики (Prometheus / OpenTelemetry) в `packages/observability`.
-- [ ] CI (GitHub Actions): `pnpm check`, сборка образов, `prisma migrate diff` на дрейф схемы.
+- [x] CI (GitHub Actions): `.github/workflows/ci.yml` — check, integration, drift (informational), сборка образов. **Ещё не запускался на GitHub**: проверить первый прогон и убрать `continue-on-error` у `schema-drift`.
 - [ ] Проверка HTTPS-конфигурации Caddy на staging-домене.
+
+## Из архитектурного обзора 2026-12-03
+
+- [ ] ADR-0008 (системные счета без `cached_*`): нагрузочная проверка на staging, правка `WALLET_SPECIFICATION.md`, затем «Принято».
+- [ ] ADR-0009 (контракт Telegram webhook): реализовать дедупликацию `update_id`, `createBot(deps)`.
+- [ ] Согласованность БД и очереди: перепостановка «зависших» generation, истечение старых hold, сверка расходов провайдера с ledger (maintenance); Redis с AOF.
+- [ ] Модерация контента: правила для загружаемых фото (NSFW, несовершеннолетние, реальные люди), жалобы, блокировка пользователей. До приёма реальных платежей.
+- [ ] Refund Stars: сценарий и компенсирующие проводки.
+- [ ] Бэкапы Postgres с проверкой восстановления — раньше запуска с реальными деньгами.
+- [ ] Инструмент ручных компенсаций (`ADJUSTMENT`) с audit log для поддержки.
+- [ ] Rate limit на маршруты webhook, генерации и оплаты.
+- [ ] Пошаговый план запуска: [docs/LAUNCH_GUIDE.md](docs/LAUNCH_GUIDE.md).

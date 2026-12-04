@@ -52,3 +52,34 @@ _Обновлено: 2026-12-02. Завершены Phase 0, 1 и 2._
 - HTTPS через Caddy не проверялся: локально используется `:80`. Для prod нужен `CADDY_SITE_ADDRESS=<домен>`.
 - Prisma 7, BullMQ 6, ioredis 6, Vite 8 — свежие мажорные версии. Базовые сценарии проверены, но API может меняться.
 - Цены из `PROVIDERS_RESEARCH.md` надо перепроверить перед включением модели (статус ACTIVE).
+
+## Дополнение 2026-12-03 (CI, тесты ledger, ADR-0008/0009)
+
+Добавлено:
+
+- `.github/workflows/ci.yml`: jobs `check`, `integration` (Postgres 16 + Redis, миграции, двойной seed), `schema-drift` (informational), `docker-build` (4 target'а).
+- `packages/db/test/ledger.integration.test.ts` + `vitest.integration.config.ts`, скрипт `pnpm test:integration`: баланс на COMMIT, append-only, CHECK, идемпотентность ключа, инварианты `wallet_accounts`, 100 параллельных проводок.
+- `infra/bench/ledger-hot-row/`: скрипты `pgbench` для замера горячей строки системного счёта.
+- ADR-0008 (системные счета без `cached_*`, предложено), ADR-0009 (контракт Telegram webhook, предложено).
+- `docs/LAUNCH_GUIDE.md`: шаги до запуска (BotFather, webhook, Stars, провайдер, модерация, эксплуатация).
+
+Проверено (Postgres 16.15, ваши миграции `init` + `ledger_constraints`, вручную через psql):
+
+- Поведение всех ограничений, на которые рассчитаны тесты: сбалансированная транзакция проходит; 1 запись, 0 записей и дисбаланс отклоняются на COMMIT; `amount = 0` отклоняется CHECK; UPDATE/DELETE/TRUNCATE отклоняются; USER-счёт без `user_id`, второй счёт с тем же `system_code` и отрицательный `cached_available` у USER отклоняются.
+- Замер горячей строки (см. ADR-0008): при 64 клиентах 230 tps / 279 мс с кэшем на системном счёте против 1978 tps / 32 мс без него.
+- Синтаксис TypeScript и YAML (транспиляция, `prettier`).
+
+**Не проверено:**
+
+- TypeScript-тесты и `pnpm check` не запускались: в среде, где они готовились, нет `node_modules` и доступа к пакетному реестру. Первый прогон выполнить локально (`pnpm test:integration` на пустой БД) и в CI.
+- Workflow `ci.yml` ещё не запускался на GitHub. Команда `prisma migrate diff` для drift может показывать ручные объекты (триггеры, CHECK, частичный индекс, ADR-0007) как расхождение, поэтому job пока informational.
+- Утверждения тестов о повторном использовании `idempotency_key` и о `$transaction` с отложенным триггером опираются на поведение Prisma 7 + `adapter-pg`; проверьте на первом запуске.
+
+### Первый прогон CI (2026-12-04, PR feat/ci-ledger-tests-adrs)
+
+- Зелёные: `check` (lint, typecheck, unit, build, format), сборка образов `api`, `worker`, `migrate`, `mini-app`.
+- В `integration` прошли реальные миграции (`init` + `ledger_constraints`) и идемпотентный двойной seed на чистом Postgres.
+- Упал запуск тестов: `Class extends value [object Module]` при загрузке `pg` из-за `resolve.conditions` в конфиге Vitest. Исправлено: у `vitest.integration.config.ts` убраны переопределения резолвера.
+- `schema-drift`: Prisma 7 требует `datasource.shadowDatabaseUrl` для `--from-migrations`. Добавлено (`SHADOW_DATABASE_URL`, только для этой проверки).
+- CI переведён на Postgres 17 (как в `docker-compose.yml`).
+- Результат повторного прогона записать сюда после проверки.
