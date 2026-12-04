@@ -74,3 +74,12 @@ _Обновлено: 2026-12-02. Завершены Phase 0, 1 и 2._
 - TypeScript-тесты и `pnpm check` не запускались: в среде, где они готовились, нет `node_modules` и доступа к пакетному реестру. Первый прогон выполнить локально (`pnpm test:integration` на пустой БД) и в CI.
 - Workflow `ci.yml` ещё не запускался на GitHub. Команда `prisma migrate diff` для drift может показывать ручные объекты (триггеры, CHECK, частичный индекс, ADR-0007) как расхождение, поэтому job пока informational.
 - Утверждения тестов о повторном использовании `idempotency_key` и о `$transaction` с отложенным триггером опираются на поведение Prisma 7 + `adapter-pg`; проверьте на первом запуске.
+
+### Первый прогон CI (2026-12-04, PR feat/ci-ledger-tests-adrs)
+
+- Зелёные: `check` (lint, typecheck, unit, build, format), сборка образов `api`, `worker`, `migrate`, `mini-app`.
+- В `integration` прошли реальные миграции (`init` + `ledger_constraints`) и идемпотентный двойной seed на чистом Postgres.
+- Упал запуск тестов: `Class extends value [object Module]` при загрузке `pg` из-за `resolve.conditions` в конфиге Vitest. Исправлено: у `vitest.integration.config.ts` убраны переопределения резолвера.
+- `schema-drift`: Prisma 7 требует `datasource.shadowDatabaseUrl` для `--from-migrations`. Добавлено (`SHADOW_DATABASE_URL`, только для этой проверки).
+- CI переведён на Postgres 17 (как в `docker-compose.yml`).
+- Результат повторного прогона записать сюда после проверки.

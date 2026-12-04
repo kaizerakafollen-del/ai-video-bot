@@ -40,7 +40,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17
         env:
           POSTGRES_USER: avp
           POSTGRES_PASSWORD: avp_ci
@@ -88,7 +88,7 @@ jobs:
     continue-on-error: true
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17
         env:
           POSTGRES_USER: avp
           POSTGRES_PASSWORD: avp_ci
@@ -100,7 +100,8 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql://avp:avp_ci@localhost:5432/avp_shadow?schema=public
+      DATABASE_URL: postgresql://avp:avp_ci@localhost:5432/avp_drift?schema=public
+      SHADOW_DATABASE_URL: postgresql://avp:avp_ci@localhost:5432/avp_shadow?schema=public
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -109,6 +110,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: PGPASSWORD=avp_ci psql -h localhost -U avp -d avp_shadow -c 'CREATE DATABASE avp_drift'
       - run: >-
           pnpm --filter @avp/db exec prisma migrate diff
           --from-migrations prisma/migrations
