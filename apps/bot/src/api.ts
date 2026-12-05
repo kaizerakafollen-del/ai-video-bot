@@ -1,0 +1,168 @@
+/**
+ * Thin Telegram Bot API client on top of `fetch` (ADR-0010: no grammY dependency for now).
+ * Only the methods the project needs. The bot token is part of the request URL, so errors never
+ * include the URL or the underlying network error text.
+ */
+
+export interface WebAppInfo {
+  url: string;
+}
+
+export interface InlineKeyboardButton {
+  text: string;
+  web_app?: WebAppInfo;
+  url?: string;
+  callback_data?: string;
+}
+
+export interface InlineKeyboardMarkup {
+  inline_keyboard: InlineKeyboardButton[][];
+}
+
+export interface SendMessageOptions {
+  replyMarkup?: InlineKeyboardMarkup;
+}
+
+export interface BotCommand {
+  command: string;
+  description: string;
+}
+
+export type MenuButton =
+  | { type: 'default' }
+  | { type: 'web_app'; text: string; web_app: WebAppInfo };
+
+export interface BotIdentity {
+  id: number;
+  first_name: string;
+  username?: string;
+}
+
+export interface WebhookInfo {
+  url: string;
+  pending_update_count: number;
+  last_error_date?: number;
+  last_error_message?: string;
+}
+
+export interface SetWebhookParams {
+  url: string;
+  secretToken: string;
+  allowedUpdates: string[];
+  dropPendingUpdates?: boolean;
+}
+
+export interface TelegramApi {
+  sendMessage(chatId: number, text: string, options?: SendMessageOptions): Promise<void>;
+  setMyCommands(commands: BotCommand[]): Promise<void>;
+  setChatMenuButton(button: MenuButton): Promise<void>;
+  setWebhook(params: SetWebhookParams): Promise<void>;
+  getWebhookInfo(): Promise<WebhookInfo>;
+  getMe(): Promise<BotIdentity>;
+}
+
+export class TelegramApiError extends Error {
+  readonly method: string;
+  readonly errorCode: number | undefined;
+  /** Seconds to wait before retrying, when Telegram asks for it (HTTP 429). */
+  readonly retryAfter: number | undefined;
+
+  constructor(
+    method: string,
+    message: string,
+    details: { errorCode?: number; retryAfter?: number } = {},
+  ) {
+    super(`telegram ${method}: ${message}`);
+    this.name = 'TelegramApiError';
+    this.method = method;
+    this.errorCode = details.errorCode;
+    this.retryAfter = details.retryAfter;
+  }
+}
+
+export interface FetchTelegramApiOptions {
+  token: string;
+  /** Injectable for tests. */
+  fetch?: typeof fetch;
+  baseUrl?: string;
+  timeoutMs?: number;
+}
+
+interface TelegramResponse {
+  ok?: unknown;
+  result?: unknown;
+  description?: unknown;
+  error_code?: unknown;
+  parameters?: { retry_after?: unknown };
+}
+
+export function createFetchTelegramApi(options: FetchTelegramApiOptions): TelegramApi {
+  const { token } = options;
+  if (token.length === 0) throw new Error('Telegram bot token must not be empty');
+  const doFetch = options.fetch ?? fetch;
+  const baseUrl = options.baseUrl ?? 'https://api.telegram.org';
+  const timeoutMs = options.timeoutMs ?? 10_000;
+
+  async function call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+    let response: Response;
+    try {
+      response = await doFetch(`${baseUrl}/bot${token}/${method}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(params),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch {
+      // The original error may mention the URL (and with it the token): drop it.
+      throw new TelegramApiError(method, 'request failed (network error or timeout)');
+    }
+
+    let body: TelegramResponse;
+    try {
+      body = (await response.json()) as TelegramResponse;
+    } catch {
+      throw new TelegramApiError(method, `unexpected response (HTTP ${response.status})`, {
+        errorCode: response.status,
+      });
+    }
+
+    if (body.ok !== true) {
+      const retryAfter = body.parameters?.retry_after;
+      throw new TelegramApiError(
+        method,
+        typeof body.description === 'string' ? body.description : `HTTP ${response.status}`,
+        {
+          errorCode: typeof body.error_code === 'number' ? body.error_code : response.status,
+          ...(typeof retryAfter === 'number' ? { retryAfter } : {}),
+        },
+      );
+    }
+    return body.result as T;
+  }
+
+  return {
+    async sendMessage(chatId, text, opts = {}) {
+      await call('sendMessage', {
+        chat_id: chatId,
+        text,
+        ...(opts.replyMarkup ? { reply_markup: opts.replyMarkup } : {}),
+      });
+    },
+    async setMyCommands(commands) {
+      await call('setMyCommands', { commands });
+    },
+    async setChatMenuButton(button) {
+      await call('setChatMenuButton', { menu_button: button });
+    },
+    async setWebhook({ url, secretToken, allowedUpdates, dropPendingUpdates }) {
+      await call('setWebhook', {
+        url,
+        secret_token: secretToken,
+        allowed_updates: allowedUpdates,
+        ...(dropPendingUpdates ? { drop_pending_updates: true } : {}),
+      });
+    },
+    getWebhookInfo: () => call<WebhookInfo>('getWebhookInfo'),
+    getMe: () => call<BotIdentity>('getMe'),
+  };
+}

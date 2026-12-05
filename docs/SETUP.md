@@ -73,13 +73,28 @@ TELEGRAM_WEBHOOK_SECRET=<случайная строка 32+ символов, �
 
 Без этих переменных `api` запускается, но `/api/auth/telegram`, `/api/consent` и `/api/telegram/webhook` отвечают 503 (в логе при старте будет предупреждение).
 
-### Что уже работает в Phase 3a
+### Что работает (Phase 3a)
 
-- `POST /api/telegram/webhook`: проверка заголовка `X-Telegram-Bot-Api-Secret-Token`, дедупликация по `update_id` в `webhook_events`, передача апдейта обработчику (пока обработчика бота нет: апдейты только записываются). Ответ всегда 200 для принятого апдейта.
+- `POST /api/telegram/webhook`: проверка заголовка `X-Telegram-Bot-Api-Secret-Token`, дедупликация по `update_id` в `webhook_events`, передача апдейта обработчику (дальше апдейт передаётся боту; без `TELEGRAM_BOT_TOKEN` апдейты только записываются). Ответ всегда 200 для принятого апдейта.
 - `POST /api/auth/telegram`: заголовок `Authorization: tma <initData>`, проверка HMAC и `auth_date` (24 часа), регистрация пользователя, USER-кошелька, ответ с признаком «нужно согласие».
 - `POST /api/consent`: запись согласия с условиями (`user_consents`), только для актуальных версий документов (`CURRENT_TERMS_VERSION`, `CURRENT_PRIVACY_VERSION` в `packages/contracts`, пока заглушки).
 
-Бот пока **не отвечает** на `/start`: обработчики grammY появятся в Phase 3b.
+### Бот и Mini App (Phase 3b)
+
+Telegram принимает только публичный **HTTPS**-адрес. Локально поднимите туннель на порт Caddy (80), например `cloudflared tunnel --url http://localhost:80`, и впишите выданный адрес в `.env`:
+
+```bash
+PUBLIC_BASE_URL=https://<адрес-туннеля>
+```
+
+Перезапустите `api` (`docker compose up -d api`), затем один раз настройте бота на стороне Telegram (webhook с секретом, команды, кнопка меню):
+
+```bash
+set -a; source .env; set +a
+pnpm --filter @avp/bot run telegram:setup
+```
+
+Команду можно повторять, токен она не печатает. После этого отправьте боту `/start`: придёт приветствие с кнопкой «Открыть приложение». В Mini App при первом входе показывается экран согласия; после принятия — заглушка «Всё готово». Если адрес туннеля сменился, повторите `PUBLIC_BASE_URL` и `telegram:setup`.
 
 ### Проверка webhook вручную
 

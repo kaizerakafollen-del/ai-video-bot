@@ -29,6 +29,11 @@ function consentIsCurrent(consent: ConsentRecord | null): boolean {
   );
 }
 
+/** True when the user has not yet accepted the current Terms / Privacy Policy. */
+export async function isConsentRequired(store: AuthStore, userId: string): Promise<boolean> {
+  return !consentIsCurrent(await store.latestConsent(userId));
+}
+
 /**
  * Mini App authentication: every request carries `Authorization: tma <initData>`; the HMAC and
  * `auth_date` are checked on each call, so the backend keeps no session state.

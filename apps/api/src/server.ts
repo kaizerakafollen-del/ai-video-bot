@@ -1,8 +1,10 @@
+import { createBot, createFetchTelegramApi } from '@avp/bot';
 import { loadConfig } from '@avp/config';
 import { createPrismaClient, pingDatabase } from '@avp/db';
 import { createLogger } from '@avp/observability';
 import { Redis } from 'ioredis';
 import { buildApp } from './app.js';
+import { isConsentRequired } from './modules/auth/index.js';
 import { createPrismaAuthStore } from './modules/auth/prisma-store.js';
 import { createPrismaWebhookEventStore } from './modules/telegram/prisma-store.js';
 
@@ -24,20 +26,39 @@ if (!config.TELEGRAM_WEBHOOK_SECRET) {
   logger.warn('TELEGRAM_WEBHOOK_SECRET is not set: /api/telegram/webhook answers 503');
 }
 
+const authStore = createPrismaAuthStore(prisma);
+
+// ADR-0009 / ADR-0010: the bot is a library mounted here; it needs the token to talk to Telegram.
+const bot = config.TELEGRAM_BOT_TOKEN
+  ? createBot({
+      api: createFetchTelegramApi({ token: config.TELEGRAM_BOT_TOKEN }),
+      miniAppUrl: config.PUBLIC_BASE_URL,
+      logger,
+      registerUser: async (user) => {
+        const registered = await authStore.registerTelegramUser(user);
+        return {
+          status: registered.status,
+          isNew: registered.isNew,
+          consentRequired: await isConsentRequired(authStore, registered.userId),
+        };
+      },
+    })
+  : undefined;
+
 const app = await buildApp({
   config,
   logger,
   telegram: {
     botToken: config.TELEGRAM_BOT_TOKEN,
     webhookSecret: config.TELEGRAM_WEBHOOK_SECRET,
-    authStore: createPrismaAuthStore(prisma),
+    authStore,
     webhookEvents: createPrismaWebhookEventStore(prisma),
-    // Bot handlers (grammY) are mounted here in Phase 3b; until then updates are only recorded.
     onUpdate: async (update) => {
-      logger.debug(
-        { updateId: update.update_id, kinds: Object.keys(update).filter((k) => k !== 'update_id') },
-        'telegram update received (no handlers yet)',
-      );
+      if (bot) {
+        await bot.handleUpdate(update);
+        return;
+      }
+      logger.debug({ updateId: update.update_id }, 'telegram update recorded (bot is disabled)');
     },
   },
   probes: {
