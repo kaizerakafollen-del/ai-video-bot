@@ -70,18 +70,19 @@ async function build(
   return { app, events, handled };
 }
 
-const send = (a: FastifyInstance, payload: unknown, secret: string | undefined = SECRET) =>
+// `null` = send no secret header (an `undefined` argument would fall back to the default secret).
+const send = (a: FastifyInstance, payload: unknown, secret: string | null = SECRET) =>
   a.inject({
     method: 'POST',
     url: '/api/telegram/webhook',
-    headers: secret === undefined ? {} : { [HEADER]: secret },
+    headers: secret === null ? {} : { [HEADER]: secret },
     payload: payload as object,
   });
 
 describe('POST /api/telegram/webhook', () => {
   it('rejects a missing or wrong secret without touching the store or the handler', async () => {
     const { app, events, handled } = await build();
-    expect((await send(app, { update_id: 1 }, undefined)).statusCode).toBe(401);
+    expect((await send(app, { update_id: 1 }, null)).statusCode).toBe(401);
     expect((await send(app, { update_id: 1 }, 'wrong')).statusCode).toBe(401);
     expect(events.seen.size).toBe(0);
     expect(handled).toHaveLength(0);

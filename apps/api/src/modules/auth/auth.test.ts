@@ -61,7 +61,12 @@ class FakeAuthStore implements AuthStore {
   }
 }
 
-async function build(store = new FakeAuthStore(), botToken: string | undefined = BOT_TOKEN) {
+async function build(
+  store = new FakeAuthStore(),
+  // Explicit `{ botToken: undefined }` means "not configured"; an omitted key means the default.
+  opts: { botToken?: string | undefined } = {},
+) {
+  const botToken = 'botToken' in opts ? opts.botToken : BOT_TOKEN;
   app = await buildApp({
     config,
     logger,
@@ -152,7 +157,7 @@ describe('POST /api/auth/telegram', () => {
   });
 
   it('answers 503 when TELEGRAM_BOT_TOKEN is not configured', async () => {
-    const { app } = await build(new FakeAuthStore(), undefined);
+    const { app } = await build(new FakeAuthStore(), { botToken: undefined });
     const res = await app.inject({
       method: 'POST',
       url: '/api/auth/telegram',
