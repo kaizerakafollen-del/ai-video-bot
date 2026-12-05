@@ -1,6 +1,6 @@
 # CURRENT_STATE
 
-_Обновлено: 2026-12-02. Завершены Phase 0, 1 и 2._
+_Обновлено: 2026-12-05. Завершены Phase 0, 1, 2, 3a и 3b._
 
 ## Готово
 
@@ -30,6 +30,13 @@ _Обновлено: 2026-12-02. Завершены Phase 0, 1 и 2._
 - Worker: 3 BullMQ worker'а (processors пока бросают `UnrecoverableError` — Phase 5), health server, graceful shutdown.
 - Mini-app: Vue 3 + Vite, показывает статус API.
 - Docker: multi-stage Dockerfile (non-root, tini, `pnpm deploy --prod`), Compose (postgres, redis, migrate, api, worker, mini-app, caddy).
+
+### Phase 3b — бот и Mini App
+
+- `apps/bot` (`@avp/bot`): `createBot(deps)`, `/start` (регистрация, кнопка Mini App), `/help`; клиент Bot API на `fetch` (ADR-0010); `telegram:setup` настраивает webhook, команды и кнопку меню.
+- `apps/api` создаёт бота, если задан `TELEGRAM_BOT_TOKEN`, и передаёт ему апдейты из webhook.
+- Mini-app: Telegram SDK, авторизация `Authorization: tma <initData>`, экран согласия, состояния «вне Telegram», «заблокирован», «ошибка».
+- Не сделано: реальные тексты Terms/Privacy, rate limit, платежи (Phase 4), создание видео.
 
 ## Проверено (2026-12-02)
 

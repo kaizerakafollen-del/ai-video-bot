@@ -205,6 +205,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@avp/bot':
+        specifier: workspace:*
+        version: link:../bot
       '@avp/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -226,6 +229,8 @@ importers:
       ioredis:
         specifier: ^6.0.0
         version: 6.1.0
+
+  apps/bot: {}
 
   apps/mini-app:
     dependencies:

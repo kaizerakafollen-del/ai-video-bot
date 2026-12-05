@@ -11,10 +11,10 @@
 - [x] Регистрация пользователя, создание USER wallet account, согласие с условиями (`user_consents`): `POST /api/auth/telegram`, `POST /api/consent`.
 - [x] Webhook `POST /api/telegram/webhook`: секрет в заголовке, дедупликация `update_id` (ADR-0009).
 
-### 3b — бот и Mini App (следующая)
+### 3b — бот и Mini App (сделано, PR `feat/phase3b-bot-miniapp`)
 
-- [ ] `apps/bot` на grammY: `createBot(deps)`, `/start`, `/help`, монтирование в `api` как `onUpdate` (ADR-0009). Нужна новая зависимость: `pnpm --filter @avp/bot add grammy` (обновит `pnpm-lock.yaml`).
-- [ ] Mini-app: Telegram WebApp SDK, тема, авторизация через `initData` (`Authorization: tma …`), экран согласия.
+- [x] `apps/bot`: `createBot(deps)`, `/start`, `/help`, монтирование в `api` как `onUpdate`; клиент Bot API на `fetch` без grammY (ADR-0010); CLI `telegram:setup` (webhook, команды, кнопка меню).
+- [x] Mini-app: Telegram WebApp SDK, тема, авторизация через `initData` (`Authorization: tma …`), экран согласия.
 - [ ] Реальные тексты Terms и Privacy Policy; заменить заглушки версий в `packages/contracts/src/consent.ts` (без этого платный запуск невозможен).
 - [ ] Rate limit на `/api/auth/*`, `/api/consent`, `/api/telegram/webhook`.
 - [ ] Повторная обработка апдейтов со статусом `FAILED` (maintenance).
