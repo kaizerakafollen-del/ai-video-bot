@@ -6,7 +6,9 @@ import {
   type BotUser,
   type PaymentOutcome,
   type PreCheckoutDecision,
+  type PreCheckoutQuery,
   type RegistrationResult,
+  type SuccessfulPayment,
 } from './bot.js';
 import { TEXTS } from './texts.js';
 
@@ -171,7 +173,9 @@ describe('bot payments', () => {
   };
 
   it('answers pre_checkout_query with the service decision', async () => {
-    const preCheckout = vi.fn(async () => ({ ok: false, error: 'nope' }) as PreCheckoutDecision);
+    const preCheckout = vi.fn(
+      async (_q: PreCheckoutQuery) => ({ ok: false, error: 'nope' }) as PreCheckoutDecision,
+    );
     const { bot, answers } = paymentSetup({ preCheckout });
     await bot.handleUpdate(preCheckoutUpdate);
     expect(preCheckout.mock.calls[0]?.[0]).toEqual({
@@ -200,7 +204,8 @@ describe('bot payments', () => {
 
   it('confirms a credited payment to the user', async () => {
     const successfulPayment = vi.fn(
-      async () => ({ status: 'credited', credits: '110', balance: '210' }) as PaymentOutcome,
+      async (_p: SuccessfulPayment) =>
+        ({ status: 'credited', credits: '110', balance: '210' }) as PaymentOutcome,
     );
     const { bot, sent } = paymentSetup({ successfulPayment });
     await bot.handleUpdate(paidUpdate);
