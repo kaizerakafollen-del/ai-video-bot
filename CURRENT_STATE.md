@@ -83,3 +83,23 @@ _Обновлено: 2026-12-02. Завершены Phase 0, 1 и 2._
 - `schema-drift`: Prisma 7 требует `datasource.shadowDatabaseUrl` для `--from-migrations`. Добавлено (`SHADOW_DATABASE_URL`, только для этой проверки).
 - CI переведён на Postgres 17 (как в `docker-compose.yml`).
 - Результат повторного прогона записать сюда после проверки.
+
+## Phase 3a — безопасное ядро Telegram (2026-12-04, ветка `feat/phase3a-telegram-auth`)
+
+Добавлено:
+
+- `packages/telegram`: `validateInitData` (HMAC `WebAppData`, `auth_date`, проверка подписи до разбора `user`; допускает `signature` и в строке, и вне её, так как документация для HMAC-метода не уточняет), `verifyWebhookSecret` (константное время, fail-closed).
+- `apps/api`: модули `auth` (`POST /api/auth/telegram`, `POST /api/consent`, заголовок `Authorization: tma <initData>`) и `telegram` (`POST /api/telegram/webhook`, дедупликация по `update_id` в `webhook_events`); порты `AuthStore` и `WebhookEventStore` с реализацией на Prisma. Без `TELEGRAM_BOT_TOKEN` / `TELEGRAM_WEBHOOK_SECRET` маршруты отвечают 503.
+- `packages/contracts`: `consent.ts` (схема запроса, версии документов — **заглушки**).
+- `docs/SETUP.md` §5: BotFather, переменные окружения, ручная проверка webhook, `setWebhook`.
+- Интеграционные тесты хранилищ (`apps/api/src/modules/auth/prisma-store.integration.test.ts`): регистрация, идемпотентность, 20 параллельных первых входов, согласие, конкурентный `claim` события.
+- `vitest.config.ts` исключает `*.integration.test.ts`; `vitest.integration.config.ts` берёт алиас `@avp/db` на исходники.
+
+Проверено:
+
+- 13 unit-тестов `packages/telegram` прошли (в среде без `node_modules`, через минимальную замену `vitest`), включая known-answer вектор, посчитанный независимой реализацией на Python.
+- Синтаксис всех новых файлов и `prettier --check`.
+
+**Не проверено:** `pnpm check` и тесты `apps/api` (нужны зависимости), интеграционные тесты хранилищ, типы Prisma в `prisma-store.ts`. `pnpm-lock.yaml` дополнен вручную одной workspace-ссылкой (`@avp/telegram` в `apps/api`); если `pnpm install --frozen-lockfile` в CI пожалуется, выполнить `pnpm install` локально и закоммитить lockfile.
+
+**Не сделано в 3a:** обработчики бота (grammY), Mini App, тексты Terms/Privacy, rate limit.

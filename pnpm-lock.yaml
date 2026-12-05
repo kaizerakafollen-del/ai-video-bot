@@ -217,6 +217,9 @@ importers:
       '@avp/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      '@avp/telegram':
+        specifier: workspace:*
+        version: link:../../packages/telegram
       fastify:
         specifier: ^5.12.8
         version: 5.12.8
