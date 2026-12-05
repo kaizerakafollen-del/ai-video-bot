@@ -8,6 +8,18 @@ export interface Session {
   consent: { required: boolean; termsVersion: string; privacyVersion: string };
 }
 
+export interface Wallet {
+  available: string;
+  reserved: string;
+}
+
+export interface TopupPackage {
+  code: string;
+  name: string;
+  xtrAmount: number;
+  credits: number;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -21,17 +33,21 @@ export class ApiError extends Error {
 export interface ApiClient {
   bootstrapSession(): Promise<Session>;
   acceptConsent(versions: { termsVersion: string; privacyVersion: string }): Promise<void>;
+  getWallet(): Promise<Wallet>;
+  getPackages(): Promise<TopupPackage[]>;
+  /** Returns the Stars invoice URL for `WebApp.openInvoice`. */
+  createInvoice(packageCode: string): Promise<string>;
 }
 
 export function createApiClient(
   initData: string,
   doFetch: typeof fetch = fetch.bind(globalThis),
 ): ApiClient {
-  async function post(path: string, body?: unknown): Promise<unknown> {
+  async function request(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
     let res: Response;
     try {
       res = await doFetch(path, {
-        method: 'POST',
+        method,
         headers: {
           authorization: `tma ${initData}`,
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
@@ -54,12 +70,24 @@ export function createApiClient(
     return data;
   }
 
+  const post = (path: string, body?: unknown) => request('POST', path, body);
+
   return {
     async bootstrapSession() {
       return (await post('/api/auth/telegram')) as Session;
     },
     async acceptConsent(versions) {
       await post('/api/consent', { ...versions, mediaProcessingConsent: true });
+    },
+    async getWallet() {
+      return (await request('GET', '/api/wallet')) as Wallet;
+    },
+    async getPackages() {
+      return (await request('GET', '/api/packages')) as TopupPackage[];
+    },
+    async createInvoice(packageCode) {
+      const body = (await post('/api/payments/invoice', { packageCode })) as { invoiceUrl: string };
+      return body.invoiceUrl;
     },
   };
 }

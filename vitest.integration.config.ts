@@ -6,11 +6,12 @@ import { defineConfig } from 'vitest/config';
 //
 // Deliberately NO `resolve.conditions` / `ssr.resolve` overrides (unlike vitest.config.ts): custom
 // conditions made Vitest resolve `pg` / `pg-pool` inconsistently ("Class extends value [object
-// Module]"). The one workspace package the tests need is aliased to its sources instead.
+// Module]"). The workspace packages the tests need are aliased to their sources instead.
 export default defineConfig({
   resolve: {
     alias: {
       '@avp/db': fileURLToPath(new URL('./packages/db/src/index.ts', import.meta.url)),
+      '@avp/wallet': fileURLToPath(new URL('./packages/wallet/src/index.ts', import.meta.url)),
     },
   },
   test: {

@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SendMessageOptions, TelegramApi } from './api.js';
-import { createBot, type BotUser, type RegistrationResult } from './bot.js';
+import {
+  createBot,
+  type BotPayments,
+  type BotUser,
+  type PaymentOutcome,
+  type PreCheckoutDecision,
+  type RegistrationResult,
+} from './bot.js';
 import { TEXTS } from './texts.js';
 
 function setup(
@@ -107,5 +114,125 @@ describe('bot', () => {
     await bot.handleUpdate(message('/start', { from: { id: 'x' } }));
     expect(sent).toHaveLength(0);
     expect(registered).toHaveLength(0);
+  });
+});
+
+describe('bot payments', () => {
+  function paymentSetup(payments?: Partial<BotPayments>) {
+    const answers: { id: string; answer: PreCheckoutDecision }[] = [];
+    const sent: string[] = [];
+    const api = {
+      sendMessage: vi.fn(async (_chat: number, text: string) => {
+        sent.push(text);
+      }),
+      answerPreCheckoutQuery: vi.fn(async (id: string, answer: PreCheckoutDecision) => {
+        answers.push({ id, answer });
+      }),
+    } as unknown as TelegramApi;
+    const bot = createBot({
+      api,
+      registerUser: async () => ({ status: 'ACTIVE', isNew: false, consentRequired: false }),
+      ...(payments
+        ? {
+            payments: {
+              preCheckout: async () => ({ ok: true }),
+              successfulPayment: async () => ({ status: 'duplicate' }),
+              ...payments,
+            } as BotPayments,
+          }
+        : {}),
+    });
+    return { bot, answers, sent };
+  }
+
+  const preCheckoutUpdate = {
+    update_id: 10,
+    pre_checkout_query: {
+      id: 'q1',
+      from: { id: 42 },
+      currency: 'XTR',
+      total_amount: 100,
+      invoice_payload: 'po_abc',
+    },
+  };
+  const paidUpdate = {
+    update_id: 11,
+    message: {
+      chat: { id: 42, type: 'private' },
+      from: { id: 42 },
+      successful_payment: {
+        currency: 'XTR',
+        total_amount: 100,
+        invoice_payload: 'po_abc',
+        telegram_payment_charge_id: 'tg-charge',
+        provider_payment_charge_id: 'prov-charge',
+      },
+    },
+  };
+
+  it('answers pre_checkout_query with the service decision', async () => {
+    const preCheckout = vi.fn(async () => ({ ok: false, error: 'nope' }) as PreCheckoutDecision);
+    const { bot, answers } = paymentSetup({ preCheckout });
+    await bot.handleUpdate(preCheckoutUpdate);
+    expect(preCheckout.mock.calls[0]?.[0]).toEqual({
+      id: 'q1',
+      fromId: 42,
+      currency: 'XTR',
+      totalAmount: 100,
+      payload: 'po_abc',
+    });
+    expect(answers).toEqual([{ id: 'q1', answer: { ok: false, error: 'nope' } }]);
+  });
+
+  it('fails closed when the pre-checkout handler throws, or payments are not configured', async () => {
+    const failing = paymentSetup({
+      preCheckout: async () => {
+        throw new Error('db down');
+      },
+    });
+    await failing.bot.handleUpdate(preCheckoutUpdate);
+    expect(failing.answers[0]?.answer.ok).toBe(false);
+
+    const none = paymentSetup();
+    await none.bot.handleUpdate(preCheckoutUpdate);
+    expect(none.answers[0]?.answer.ok).toBe(false);
+  });
+
+  it('confirms a credited payment to the user', async () => {
+    const successfulPayment = vi.fn(
+      async () => ({ status: 'credited', credits: '110', balance: '210' }) as PaymentOutcome,
+    );
+    const { bot, sent } = paymentSetup({ successfulPayment });
+    await bot.handleUpdate(paidUpdate);
+    expect(successfulPayment.mock.calls[0]?.[0]).toEqual({
+      fromId: 42,
+      chatId: 42,
+      currency: 'XTR',
+      totalAmount: 100,
+      payload: 'po_abc',
+      chargeId: 'tg-charge',
+      providerChargeId: 'prov-charge',
+    });
+    expect(sent).toEqual([TEXTS.paymentCredited('110', '210')]);
+  });
+
+  it('stays silent on a duplicate, reports a rejected payment', async () => {
+    const dup = paymentSetup();
+    await dup.bot.handleUpdate(paidUpdate);
+    expect(dup.sent).toEqual([]);
+
+    const rej = paymentSetup({ successfulPayment: async () => ({ status: 'rejected' }) });
+    await rej.bot.handleUpdate(paidUpdate);
+    expect(rej.sent).toEqual([TEXTS.paymentRejected('tg-charge')]);
+  });
+
+  it('tells the user and rethrows when crediting crashes', async () => {
+    const { bot, sent } = paymentSetup({
+      successfulPayment: async () => {
+        throw new Error('db down');
+      },
+    });
+    await expect(bot.handleUpdate(paidUpdate)).rejects.toThrow();
+    expect(sent).toEqual([TEXTS.paymentDelayed('tg-charge')]);
   });
 });

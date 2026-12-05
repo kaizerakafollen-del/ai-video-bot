@@ -47,4 +47,29 @@ describe('api client', () => {
     const api = createApiClient('x', f as unknown as typeof fetch);
     await expect(api.bootstrapSession()).rejects.toMatchObject({ status: 0, code: 'network' });
   });
+
+  it('wallet and packages use GET with the tma header', async () => {
+    const f = vi.fn(async (url: string, _i?: RequestInit) =>
+      json(url === '/api/wallet' ? { available: '5', reserved: '0' } : []),
+    );
+    const api = createApiClient('init', f as unknown as typeof fetch);
+    expect(await api.getWallet()).toEqual({ available: '5', reserved: '0' });
+    expect(await api.getPackages()).toEqual([]);
+    for (const call of f.mock.calls as [string, RequestInit][]) {
+      expect(call[1].method).toBe('GET');
+      expect((call[1].headers as Record<string, string>).authorization).toBe('tma init');
+      expect(call[1].body).toBeUndefined();
+    }
+  });
+
+  it('createInvoice posts the package code and returns the URL', async () => {
+    const f = vi.fn(async (_u: string, _i?: RequestInit) =>
+      json({ invoiceUrl: 'https://t.me/$x' }),
+    );
+    const api = createApiClient('init', f as unknown as typeof fetch);
+    expect(await api.createInvoice('starter')).toBe('https://t.me/$x');
+    const [url, init] = f.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('/api/payments/invoice');
+    expect(JSON.parse(init.body as string)).toEqual({ packageCode: 'starter' });
+  });
 });

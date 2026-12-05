@@ -22,5 +22,12 @@ export const TEXTS = {
     '/start — начать\n' +
     '/help — эта справка\n\n' +
     'Все действия (создание видео, баланс, пополнение) — в приложении.',
+  paymentFailedTemporarily: 'Сейчас не получается провести платёж. Попробуйте позже.',
+  paymentCredited: (credits: string, balance: string) =>
+    `Оплата получена: +${credits} кредитов. Баланс: ${balance}.`,
+  paymentRejected: (chargeId: string) =>
+    `Платёж получен, но зачислить его автоматически не удалось. Напишите в поддержку и укажите ID платежа: ${chargeId}`,
+  paymentDelayed: (chargeId: string) =>
+    `Платёж получен, зачисление задерживается. Если кредиты не появятся, напишите в поддержку и укажите ID платежа: ${chargeId}`,
   unknown: 'Не понял. Отправьте /help, чтобы увидеть, что я умею.',
 } as const;

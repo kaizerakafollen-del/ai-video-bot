@@ -51,7 +51,22 @@ export interface SetWebhookParams {
   dropPendingUpdates?: boolean;
 }
 
+export interface InvoiceLinkParams {
+  title: string;
+  description: string;
+  /** Opaque payload returned in pre_checkout_query / successful_payment (1-128 bytes). */
+  payload: string;
+  /** Prices in Telegram Stars (currency XTR); exactly one item is allowed for Stars. */
+  prices: { label: string; amount: number }[];
+}
+
 export interface TelegramApi {
+  /** Stars invoice link (currency XTR, no provider token) for `WebApp.openInvoice`. */
+  createInvoiceLink(params: InvoiceLinkParams): Promise<string>;
+  answerPreCheckoutQuery(
+    queryId: string,
+    answer: { ok: true } | { ok: false; error: string },
+  ): Promise<void>;
   sendMessage(chatId: number, text: string, options?: SendMessageOptions): Promise<void>;
   setMyCommands(commands: BotCommand[]): Promise<void>;
   setChatMenuButton(button: MenuButton): Promise<void>;
@@ -157,6 +172,21 @@ export function createFetchTelegramApi(options: FetchTelegramApiOptions): Telegr
         secret_token: secretToken,
         allowed_updates: allowedUpdates,
         ...(dropPendingUpdates ? { drop_pending_updates: true } : {}),
+      });
+    },
+    createInvoiceLink: ({ title, description, payload, prices }) =>
+      call<string>('createInvoiceLink', {
+        title,
+        description,
+        payload,
+        currency: 'XTR',
+        prices,
+      }),
+    async answerPreCheckoutQuery(queryId, answer) {
+      await call('answerPreCheckoutQuery', {
+        pre_checkout_query_id: queryId,
+        ok: answer.ok,
+        ...(answer.ok ? {} : { error_message: answer.error }),
       });
     },
     getWebhookInfo: () => call<WebhookInfo>('getWebhookInfo'),

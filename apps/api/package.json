@@ -20,6 +20,7 @@
     "@avp/db": "workspace:*",
     "@avp/observability": "workspace:*",
     "@avp/telegram": "workspace:*",
+    "@avp/wallet": "workspace:*",
     "fastify": "^5.12.8",
     "ioredis": "^6.0.0"
   }

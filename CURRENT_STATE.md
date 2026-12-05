@@ -38,6 +38,13 @@ _Обновлено: 2026-12-05. Завершены Phase 0, 1, 2, 3a и 3b._
 - Mini-app: Telegram SDK, авторизация `Authorization: tma <initData>`, экран согласия, состояния «вне Telegram», «заблокирован», «ошибка».
 - Не сделано: реальные тексты Terms/Privacy, rate limit, платежи (Phase 4), создание видео.
 
+### Phase 4 — кошелёк и Stars (без hold/capture/release)
+
+- `packages/wallet`: `postTopup`/`topup` (идемпотентно по `charge_id`, блокировка счёта `FOR UPDATE`), `getBalance`.
+- `apps/api`: `GET /api/wallet`, `GET /api/packages`, `POST /api/payments/invoice`; `pre_checkout_query` и `successful_payment` через бота (ADR-0011).
+- Mini-app: баланс, пакеты пополнения, оплата через `openInvoice`.
+- После обновления нужно заново выполнить `pnpm --filter @avp/bot run telegram:setup` (новый `allowed_updates`).
+
 ## Проверено (2026-12-02)
 
 - `pnpm check`: lint, typecheck, 16 тестов, build — OK. `pnpm format:check` — OK.

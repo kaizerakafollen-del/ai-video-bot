@@ -19,12 +19,16 @@
 - [ ] Rate limit на `/api/auth/*`, `/api/consent`, `/api/telegram/webhook`.
 - [ ] Повторная обработка апдейтов со статусом `FAILED` (maintenance).
 
-## Phase 4 — Wallet и Stars
+## Phase 4 — Wallet и Stars (4a/4b сделаны, PR `feat/phase4-wallet-stars`)
 
-- [ ] Wallet-сервис в `packages/wallet`: posting транзакций, hold/capture/release, обновление `cached_*` в одной транзакции.
+- [x] Wallet-сервис в `packages/wallet`: `topup`, `getBalance`, обновление `cached_*` в одной транзакции (ADR-0011).
+- [ ] Hold/capture/release в `packages/wallet` (вместе с генерациями, Phase 5).
 - [x] Интеграционные тесты ограничений ledger против реального Postgres: `packages/db/test/ledger.integration.test.ts` (`pnpm test:integration`).
-- [ ] Интеграционные тесты самого wallet-сервиса (hold/capture/release, идемпотентность) — по тому же шаблону.
-- [ ] Инвойсы Stars, `pre_checkout_query`, `successful_payment`, идемпотентность по `telegram_payment_charge_id`.
+- [x] Интеграционные тесты top-up (идемпотентность, 20 параллельных доставок): `packages/wallet/test`.
+- [ ] Интеграционные тесты hold/capture/release — вместе с их реализацией.
+- [x] Инвойсы Stars, `pre_checkout_query`, `successful_payment`, идемпотентность по `telegram_payment_charge_id`; экран пополнения в Mini App.
+- [ ] Возврат Stars (`refundStarPayment`), ежедневная сверка `wallet.reconcile`.
+- [ ] Повторная обработка платежей в статусе `RECEIVED`/`FAILED` (maintenance), срок жизни неоплаченных заказов (`EXPIRED`).
 - [ ] Хранение quotes (`generation_quotes`) и цены из `pricing`.
 
 ## Phase 5+ — генерации
