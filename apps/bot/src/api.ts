@@ -61,17 +61,18 @@ export interface TelegramApi {
   getMe(): Promise<BotIdentity>;
 }
 
+export interface TelegramApiErrorDetails {
+  errorCode?: number;
+  retryAfter?: number;
+}
+
 export class TelegramApiError extends Error {
   readonly method: string;
   readonly errorCode: number | undefined;
   /** Seconds to wait before retrying, when Telegram asks for it (HTTP 429). */
   readonly retryAfter: number | undefined;
 
-  constructor(
-    method: string,
-    message: string,
-    details: { errorCode?: number; retryAfter?: number } = {},
-  ) {
+  constructor(method: string, message: string, details: TelegramApiErrorDetails = {}) {
     super(`telegram ${method}: ${message}`);
     this.name = 'TelegramApiError';
     this.method = method;
@@ -121,21 +122,18 @@ export function createFetchTelegramApi(options: FetchTelegramApiOptions): Telegr
     try {
       body = (await response.json()) as TelegramResponse;
     } catch {
-      throw new TelegramApiError(method, `unexpected response (HTTP ${response.status})`, {
-        errorCode: response.status,
-      });
+      const message = `unexpected response (HTTP ${response.status})`;
+      throw new TelegramApiError(method, message, { errorCode: response.status });
     }
 
     if (body.ok !== true) {
       const retryAfter = body.parameters?.retry_after;
-      throw new TelegramApiError(
-        method,
-        typeof body.description === 'string' ? body.description : `HTTP ${response.status}`,
-        {
-          errorCode: typeof body.error_code === 'number' ? body.error_code : response.status,
-          ...(typeof retryAfter === 'number' ? { retryAfter } : {}),
-        },
-      );
+      const description =
+        typeof body.description === 'string' ? body.description : `HTTP ${response.status}`;
+      const errorCode = typeof body.error_code === 'number' ? body.error_code : response.status;
+      const details: TelegramApiErrorDetails = { errorCode };
+      if (typeof retryAfter === 'number') details.retryAfter = retryAfter;
+      throw new TelegramApiError(method, description, details);
     }
     return body.result as T;
   }
