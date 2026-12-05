@@ -29,8 +29,7 @@ export interface BotCommand {
 }
 
 export type MenuButton =
-  | { type: 'default' }
-  | { type: 'web_app'; text: string; web_app: WebAppInfo };
+  { type: 'default' } | { type: 'web_app'; text: string; web_app: WebAppInfo };
 
 export interface BotIdentity {
   id: number;
