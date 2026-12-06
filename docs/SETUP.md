@@ -163,3 +163,10 @@ pnpm --filter @avp/api run payments:recover -- --order <id заказа> --charg
 
 Реальный fal.ai: адаптера пока нет. Когда он появится, ключ кладётся **только** в локальный `.env` (`FAL_KEY=...`, `PROVIDER_MODE=fal`, `ALLOW_PAID_PROVIDER_CALLS=true`) и никогда не отправляется в чат или в git.
 
+### Каталог шаблонов (Phase 6)
+
+1. После `git pull`: `pnpm db:migrate:deploy` (новая таблица `video_templates`) и **заново** `pnpm --filter @avp/db run seed` (20 шаблонов и модель `mock-effects-v1`), затем `docker compose up -d --build`.
+2. В Mini App появится каталог с категориями. Выберите шаблон, загрузите фото: цена 85 кредитов за 5 с, 165 за 10 с. Пока работает mock, результат — тестовый ролик.
+3. Выключить шаблон: `update video_templates set enabled = false where slug = '...';`. Изменить наценку: поле `target_margin_bp` активной версии цены модели `kling-effects-v1.6-pro` (применится при включении реальной модели).
+4. Реальные платные вызовы выключены: модель `kling-effects-v1.6-pro` в статусе `DRAFT`, адаптера fal ещё нет (ADR-0013).
+

@@ -516,6 +516,24 @@ model ModelPricingVersion {
   @@map("model_pricing_versions")
 }
 
+/// Каталог готовых шаблонов (эффекты провайдера). Цена берётся из модели с режимом `effects`.
+model VideoTemplate {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug          String   @unique @db.VarChar(64)
+  titleRu       String   @map("title_ru") @db.VarChar(128)
+  descriptionRu String?  @map("description_ru") @db.VarChar(500)
+  category      String   @db.VarChar(32)
+  /// Название эффекта у провайдера (например `bouncy_dance` у Kling Effects).
+  effectScene   String   @map("effect_scene") @db.VarChar(64)
+  sortOrder     Int      @default(0) @map("sort_order")
+  enabled       Boolean  @default(true)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([enabled, sortOrder])
+  @@map("video_templates")
+}
+
 // ───────────────────────────── Assets ─────────────────────────────
 
 model Asset {

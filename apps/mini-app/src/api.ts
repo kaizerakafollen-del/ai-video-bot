@@ -29,6 +29,16 @@ export interface VideoModel {
   prices: Record<string, number>;
 }
 
+export interface Template {
+  slug: string;
+  title: string;
+  description?: string;
+  category: string;
+  durations: number[];
+  /** Credits by duration in seconds. */
+  prices: Record<string, number>;
+}
+
 export interface Generation {
   id: string;
   status: 'PROCESSING' | 'DONE' | 'FAILED';
@@ -43,6 +53,8 @@ export interface CreateGenerationInput {
   prompt?: string;
   durationSeconds: number;
   modelId?: string;
+  /** A catalogue template: the prompt is not used then. */
+  templateSlug?: string;
   requestId: string;
 }
 
@@ -64,6 +76,7 @@ export interface ApiClient {
   /** Returns the Stars invoice URL for `WebApp.openInvoice`. */
   createInvoice(packageCode: string): Promise<string>;
   getModels(): Promise<VideoModel[]>;
+  getTemplates(): Promise<Template[]>;
   /** Uploads a photo as the raw request body; returns the asset id. */
   uploadImage(file: Blob): Promise<string>;
   createGeneration(input: CreateGenerationInput): Promise<Generation>;
@@ -128,6 +141,9 @@ export function createApiClient(
     },
     async getModels() {
       return (await request('GET', '/api/models')) as VideoModel[];
+    },
+    async getTemplates() {
+      return (await request('GET', '/api/templates')) as Template[];
     },
     async uploadImage(file) {
       const body = (await request('POST', '/api/uploads', undefined, file)) as { assetId: string };

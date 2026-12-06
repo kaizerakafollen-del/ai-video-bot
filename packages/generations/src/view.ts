@@ -22,6 +22,16 @@ export interface ModelView {
   prices: Record<string, number>;
 }
 
+export interface TemplateView {
+  slug: string;
+  title: string;
+  description?: string;
+  category: string;
+  durations: number[];
+  /** Credits by duration in seconds. */
+  prices: Record<string, number>;
+}
+
 export const ACTIVE_STATUSES: GenerationStatus[] = [
   'RESERVED',
   'QUEUED',
