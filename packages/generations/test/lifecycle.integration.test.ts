@@ -322,7 +322,7 @@ describe('templates', () => {
     expect(dance).toMatchObject({
       category: 'dance',
       durations: [5, 10],
-      prices: { '5': 85, '10': 165 },
+      prices: { '5': 215, '10': 430 },
     });
     // Free-form models and the effects model are separate catalogues.
     const models = await h.service.listModels();
@@ -331,7 +331,7 @@ describe('templates', () => {
 
   it('creates a generation from a template: effect scene goes to the provider, price from the template model', async () => {
     const h = harness();
-    const { userId } = await newUser(200n);
+    const { userId } = await newUser(300n);
     const assetId = await upload(h, userId);
     const view = await h.service.create(
       userId,
@@ -344,8 +344,8 @@ describe('templates', () => {
       },
       'test-correlation',
     );
-    expect(view.priceCredits).toBe(85);
-    expect(await balance(userId)).toEqual({ available: 115n, reserved: 85n });
+    expect(view.priceCredits).toBe(215);
+    expect(await balance(userId)).toEqual({ available: 85n, reserved: 215n });
     const row = await prisma.generationRequest.findUniqueOrThrow({
       where: { id: view.id },
       include: { quote: true, model: true },
@@ -361,7 +361,7 @@ describe('templates', () => {
     // The free-form prompt is ignored for templates, so the [fail] marker does not apply.
     await runUntilFinished(h, view.id);
     expect(await h.service.get(userId, view.id)).toMatchObject({ status: 'DONE' });
-    expect(await balance(userId)).toEqual({ available: 115n, reserved: 0n });
+    expect(await balance(userId)).toEqual({ available: 85n, reserved: 0n });
   });
 
   it('passes the effect scene to the provider', async () => {
@@ -372,7 +372,7 @@ describe('templates', () => {
       seen.push(input.settings.extra);
       return original(input);
     };
-    const { userId } = await newUser(100n);
+    const { userId } = await newUser(300n);
     const assetId = await upload(h, userId);
     const templated = await h.service.create(
       userId,

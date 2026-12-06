@@ -74,7 +74,8 @@ function integerField(source: Record<string, unknown>, key: string): bigint {
 /**
  * Price of one generation from a stored `pricing_formula` (model_pricing_versions).
  * Supported kinds:
- *  - `fixed_credits`: `{ by_duration_credits: { "5": 100, "10": 200 } }` — the price is set directly;
+ *  - `fixed_credits`: `{ by_duration_credits: { "5": 100, "10": 200 } }` — the price is set directly.
+ *    An optional `by_duration_usd_micros` table records the provider cost for reporting only;
  *  - `fixed_table`: provider cost by duration plus overhead, failure reserve and margin (§3).
  * Throws RangeError for an unknown kind, an unsupported duration or a malformed formula.
  */
@@ -93,7 +94,9 @@ export function quoteForDuration(
     }
     const credits = integerField(table, key);
     if (credits <= 0n) throw new RangeError('price must be positive');
-    return { credits, providerCostUsdMicros: 0n };
+    const costs = formula.by_duration_usd_micros;
+    const providerCostUsdMicros = isRecord(costs) && key in costs ? integerField(costs, key) : 0n;
+    return { credits, providerCostUsdMicros };
   }
 
   if (formula.kind === 'fixed_table') {
