@@ -23,13 +23,14 @@ export interface BasePayload {
 
 export interface GenerationJobs {
   submit: BasePayload & { generationId: string };
-  poll: BasePayload & { generationId: string; providerJobId: string };
+  /** `pollNumber` counts polls of one provider job (1-based): it picks the delay and the job id. */
+  poll: BasePayload & { generationId: string; providerJobId: string; pollNumber: number };
   finalize: BasePayload & { generationId: string; providerJobId: string; webhookEventId?: string };
 }
 
 export interface DeliveryJobs {
   'telegram.sendVideo': BasePayload & { generationId: string };
-  'telegram.notify': BasePayload & { userId: string; template: string };
+  'telegram.notify': BasePayload & { userId: string; template: string; generationId?: string };
 }
 
 export interface MaintenanceJobs {
@@ -48,12 +49,16 @@ export type JobName<Q extends QueueName> = keyof QueueJobMap[Q] & string;
 export type JobPayload<Q extends QueueName, N extends JobName<Q>> = QueueJobMap[Q][N];
 export type AnyJobPayload<Q extends QueueName> = QueueJobMap[Q][JobName<Q>] & BasePayload;
 
-/** Deterministic job ids make enqueueing idempotent (BullMQ drops duplicates). */
+/**
+ * Deterministic job ids make enqueueing idempotent (BullMQ drops duplicates).
+ * No ':' in ids: BullMQ rejects custom ids that contain it (it uses ':' for repeatable jobs).
+ */
 export const jobIds = {
-  submit: (generationId: string) => `submit:${generationId}`,
-  poll: (generationId: string, attempt: number) => `poll:${generationId}:${attempt}`,
-  finalize: (generationId: string) => `finalize:${generationId}`,
-  deliver: (generationId: string) => `deliver:${generationId}`,
+  submit: (generationId: string) => `submit-${generationId}`,
+  poll: (generationId: string, pollNumber: number) => `poll-${generationId}-${pollNumber}`,
+  finalize: (generationId: string) => `finalize-${generationId}`,
+  deliver: (generationId: string) => `deliver-${generationId}`,
+  notify: (generationId: string, template: string) => `notify-${template}-${generationId}`,
 };
 
 export const DEFAULT_JOB_OPTIONS: DefaultJobOptions = {

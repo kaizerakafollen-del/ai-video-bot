@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
   ApiError,
   createApiClient,
   type ApiClient,
+  type Generation,
   type Session,
   type TopupPackage,
+  type VideoModel,
   type Wallet,
 } from './api';
 import { getWebApp } from './telegram';
@@ -22,7 +24,17 @@ const packages = ref<TopupPackage[]>([]);
 const buying = ref<string>();
 const walletError = ref(false);
 const paymentNote = ref<'pending' | 'cancelled' | 'failed'>();
+const model = ref<VideoModel>();
+const file = ref<File>();
+const prompt = ref('');
+const duration = ref(5);
+const creating = ref(false);
+const createError = ref<string>();
+const current = ref<Generation>();
+const history = ref<Generation[]>([]);
 let client: ApiClient | undefined;
+let pollTimer: ReturnType<typeof setTimeout> | undefined;
+let stopped = false;
 let webApp: ReturnType<typeof getWebApp>;
 
 async function loadWallet() {
@@ -37,10 +49,97 @@ async function loadWallet() {
   }
 }
 
+const price = computed(() => model.value?.prices[String(duration.value)]);
+const busy = computed(() => creating.value || current.value?.status === 'PROCESSING');
+
+const CREATE_ERRORS: Record<string, string> = {
+  insufficient_funds: 'Недостаточно кредитов. Пополните баланс.',
+  too_many_active: 'Уже идёт создание видео. Дождитесь результата.',
+  invalid_image: 'Не удалось прочитать фото. Подойдут JPEG, PNG или WebP.',
+  image_too_large: 'Фото слишком большое.',
+  invalid_duration: 'Эта длительность недоступна.',
+  prompt_too_long: 'Описание слишком длинное.',
+  network: 'Нет связи с сервером. Попробуйте ещё раз.',
+};
+
+function createErrorText(err: unknown): string {
+  if (err instanceof ApiError) {
+    return CREATE_ERRORS[err.code] ?? 'Не удалось создать видео. Попробуйте позже.';
+  }
+  return 'Не удалось создать видео. Попробуйте позже.';
+}
+
+async function loadGenerations() {
+  if (!client) return;
+  try {
+    const [m, list] = await Promise.all([client.getModels(), client.listGenerations()]);
+    model.value = m[0];
+    if (m[0] && !m[0].durations.includes(duration.value)) duration.value = m[0].durations[0] ?? 5;
+    history.value = list;
+    const active = list.find((g) => g.status === 'PROCESSING');
+    if (active && !current.value) {
+      current.value = active;
+      schedulePoll(active.id);
+    }
+  } catch {
+    // The wallet block shows its own error; the form simply stays hidden without a model.
+  }
+}
+
+function schedulePoll(id: string) {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(() => void poll(id), 3000);
+}
+
+async function poll(id: string) {
+  if (!client || stopped) return;
+  try {
+    const g = await client.getGeneration(id);
+    current.value = g;
+    if (g.status === 'PROCESSING') {
+      schedulePoll(id);
+      return;
+    }
+    await Promise.all([loadWallet(), loadGenerations()]);
+  } catch {
+    schedulePoll(id);
+  }
+}
+
+function onFile(event: Event) {
+  const input = event.target as HTMLInputElement;
+  file.value = input.files?.[0];
+}
+
+async function createVideo() {
+  if (!client || !file.value || busy.value) return;
+  creating.value = true;
+  createError.value = undefined;
+  current.value = undefined;
+  try {
+    const assetId = await client.uploadImage(file.value);
+    const g = await client.createGeneration({
+      assetId,
+      ...(prompt.value.trim() ? { prompt: prompt.value.trim() } : {}),
+      durationSeconds: duration.value,
+      requestId: crypto.randomUUID(),
+    });
+    current.value = g;
+    file.value = undefined;
+    prompt.value = '';
+    await loadWallet();
+    schedulePoll(g.id);
+  } catch (err) {
+    createError.value = createErrorText(err);
+  } finally {
+    creating.value = false;
+  }
+}
+
 async function show(s: Session) {
   session.value = s;
   view.value = s.consent.required ? 'consent' : 'ready';
-  if (view.value === 'ready') await loadWallet();
+  if (view.value === 'ready') await Promise.all([loadWallet(), loadGenerations()]);
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -101,7 +200,7 @@ async function accept() {
   try {
     await client.acceptConsent(session.value.consent);
     view.value = 'ready';
-    await loadWallet();
+    await Promise.all([loadWallet(), loadGenerations()]);
   } catch {
     consentError.value = true;
   } finally {
@@ -110,6 +209,10 @@ async function accept() {
 }
 
 onMounted(start);
+onBeforeUnmount(() => {
+  stopped = true;
+  clearTimeout(pollTimer);
+});
 </script>
 
 <template>
@@ -158,6 +261,54 @@ onMounted(start);
         </p>
       </section>
 
+      <template v-if="model">
+        <h2>Создать видео</h2>
+        <form class="create" @submit.prevent="createVideo">
+          <label>
+            Фото
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              :disabled="busy"
+              @change="onFile"
+            />
+          </label>
+          <label>
+            Описание (необязательно)
+            <textarea v-model="prompt" rows="3" maxlength="2500" :disabled="busy"></textarea>
+          </label>
+          <label>
+            Длительность
+            <select v-model.number="duration" :disabled="busy">
+              <option v-for="d in model.durations" :key="d" :value="d">
+                {{ d }} с — {{ model.prices[String(d)] }} кредитов
+              </option>
+            </select>
+          </label>
+          <button type="submit" :disabled="!file || busy">
+            Создать{{ price !== undefined ? ` за ${price} кредитов` : '' }}
+          </button>
+        </form>
+        <p v-if="createError" class="error">{{ createError }}</p>
+        <p v-if="current?.status === 'PROCESSING'" class="muted">
+          Видео создаётся, обычно это занимает до минуты…
+        </p>
+        <p v-else-if="current?.status === 'DONE'">Готово! Видео отправлено вам в чат с ботом.</p>
+        <p v-else-if="current?.status === 'FAILED'" class="error">
+          Не удалось создать видео. Кредиты возвращены на баланс.
+        </p>
+
+        <template v-if="history.length">
+          <h2>История</h2>
+          <ul class="history">
+            <li v-for="g in history" :key="g.id">
+              {{ new Date(g.createdAt).toLocaleString() }} · {{ g.durationSeconds }} с ·
+              {{ g.status === 'DONE' ? 'готово' : g.status === 'FAILED' ? 'ошибка' : 'в работе' }}
+            </li>
+          </ul>
+        </template>
+      </template>
+
       <h2>Пополнить</h2>
       <ul class="packages">
         <li v-for="p in packages" :key="p.code">
@@ -171,8 +322,6 @@ onMounted(start);
       <p v-else-if="paymentNote === 'failed'" class="error">
         Не удалось провести оплату. Попробуйте позже.
       </p>
-
-      <p class="muted">Создание видео появится в ближайшем обновлении.</p>
     </template>
   </main>
 </template>
@@ -236,6 +385,26 @@ button {
   padding: 0;
   display: grid;
   gap: 8px;
+}
+.create {
+  display: grid;
+  gap: 12px;
+}
+.create label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.9em;
+}
+.create textarea,
+.create select {
+  font: inherit;
+  padding: 8px;
+  border-radius: 8px;
+}
+.history {
+  list-style: none;
+  padding: 0;
+  font-size: 0.9em;
 }
 .link {
   width: auto;

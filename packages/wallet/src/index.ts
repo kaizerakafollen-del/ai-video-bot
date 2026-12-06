@@ -17,4 +17,5 @@ export type EntryDirection = 'DEBIT' | 'CREDIT';
 export * from './errors.js';
 export * from './keys.js';
 export * from './service.js';
+export { lockUserAccount, postCapture, postHold, postRelease, type HoldParams } from './holds.js';
 export { postTopup, type PostingResult, type Tx, type TopupParams } from './topup.js';

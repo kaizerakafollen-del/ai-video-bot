@@ -60,7 +60,19 @@ export interface InvoiceLinkParams {
   prices: { label: string; amount: number }[];
 }
 
+export interface VideoUpload {
+  bytes: Uint8Array;
+  filename: string;
+  contentType: string;
+}
+
 export interface TelegramApi {
+  /** Uploads a video file to a chat; resolves with Telegram's file id when it returns one. */
+  sendVideo(
+    chatId: number,
+    video: VideoUpload,
+    options?: { caption?: string },
+  ): Promise<{ fileId?: string }>;
   /** Stars invoice link (currency XTR, no provider token) for `WebApp.openInvoice`. */
   createInvoiceLink(params: InvoiceLinkParams): Promise<string>;
   answerPreCheckoutQuery(
@@ -118,14 +130,20 @@ export function createFetchTelegramApi(options: FetchTelegramApiOptions): Telegr
   const baseUrl = options.baseUrl ?? 'https://api.telegram.org';
   const timeoutMs = options.timeoutMs ?? 10_000;
 
-  async function call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+  async function call<T>(
+    method: string,
+    params: Record<string, unknown> = {},
+    form?: FormData,
+    requestTimeoutMs: number = timeoutMs,
+  ): Promise<T> {
     let response: Response;
     try {
       response = await doFetch(`${baseUrl}/bot${token}/${method}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(params),
-        signal: AbortSignal.timeout(timeoutMs),
+        // With FormData fetch sets the multipart content type (and boundary) itself.
+        ...(form ? {} : { headers: { 'content-type': 'application/json' } }),
+        body: form ?? JSON.stringify(params),
+        signal: AbortSignal.timeout(requestTimeoutMs),
       });
     } catch {
       // The original error may mention the URL (and with it the token): drop it.
@@ -173,6 +191,20 @@ export function createFetchTelegramApi(options: FetchTelegramApiOptions): Telegr
         allowed_updates: allowedUpdates,
         ...(dropPendingUpdates ? { drop_pending_updates: true } : {}),
       });
+    },
+    async sendVideo(chatId, video, opts = {}) {
+      const form = new FormData();
+      form.set('chat_id', String(chatId));
+      form.set(
+        'video',
+        new Blob([new Uint8Array(video.bytes)], { type: video.contentType }),
+        video.filename,
+      );
+      form.set('supports_streaming', 'true');
+      if (opts.caption) form.set('caption', opts.caption);
+      const message = await call<{ video?: { file_id?: unknown } }>('sendVideo', {}, form, 60_000);
+      const fileId = message.video?.file_id;
+      return typeof fileId === 'string' ? { fileId } : {};
     },
     createInvoiceLink: ({ title, description, payload, prices }) =>
       call<string>('createInvoiceLink', {

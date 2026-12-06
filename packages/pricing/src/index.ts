@@ -53,3 +53,66 @@ export function priceFromProviderCost(
   const credits = rounded > r.minPriceCredits ? rounded : r.minPriceCredits;
   return { providerCostUsdMicros, failureReserveUsdMicros, totalCostUsdMicros, xtr, credits };
 }
+
+export interface DurationQuote {
+  credits: bigint;
+  /** Estimated provider cost in USD micros (0 for fixed-credit formulas, e.g. the mock model). */
+  providerCostUsdMicros: bigint;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+function integerField(source: Record<string, unknown>, key: string): bigint {
+  const value = source[key];
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw new RangeError(`pricing formula: "${key}" must be a non-negative integer`);
+  }
+  return BigInt(value);
+}
+
+/**
+ * Price of one generation from a stored `pricing_formula` (model_pricing_versions).
+ * Supported kinds:
+ *  - `fixed_credits`: `{ by_duration_credits: { "5": 100, "10": 200 } }` — the price is set directly;
+ *  - `fixed_table`: provider cost by duration plus overhead, failure reserve and margin (§3).
+ * Throws RangeError for an unknown kind, an unsupported duration or a malformed formula.
+ */
+export function quoteForDuration(
+  formula: unknown,
+  durationSeconds: number,
+  targetMarginBp: number,
+): DurationQuote {
+  if (!isRecord(formula)) throw new RangeError('pricing formula must be an object');
+  const key = String(durationSeconds);
+
+  if (formula.kind === 'fixed_credits') {
+    const table = formula.by_duration_credits;
+    if (!isRecord(table) || !(key in table)) {
+      throw new RangeError(`no price for a ${durationSeconds}s video`);
+    }
+    const credits = integerField(table, key);
+    if (credits <= 0n) throw new RangeError('price must be positive');
+    return { credits, providerCostUsdMicros: 0n };
+  }
+
+  if (formula.kind === 'fixed_table') {
+    const table = formula.by_duration_usd_micros;
+    if (!isRecord(table) || !(key in table)) {
+      throw new RangeError(`no provider cost for a ${durationSeconds}s video`);
+    }
+    const cost = integerField(table, key);
+    const breakdown = priceFromProviderCost(cost, {
+      targetMarginBp: BigInt(targetMarginBp),
+      overheadUsdMicros: integerField(formula, 'overhead_usd_micros'),
+      failureReserveBp: integerField(formula, 'failure_reserve_bp'),
+      starUsdMicros: integerField(formula, 'star_usd_micros'),
+      creditsPerXtr: integerField(formula, 'credits_per_xtr'),
+      minPriceCredits: integerField(formula, 'min_price_credits'),
+      roundingStepCredits: integerField(formula, 'rounding_step_credits'),
+    });
+    return { credits: breakdown.credits, providerCostUsdMicros: cost };
+  }
+
+  throw new RangeError('unknown pricing formula kind');
+}

@@ -37,6 +37,8 @@ export const envSchema = z
     PROVIDER_MODE: z.enum(['mock', 'fal']).default('mock'),
     ALLOW_PAID_PROVIDER_CALLS: booleanFromEnv,
     FAL_KEY: optionalSecret,
+    /** Directory for uploaded photos and generated videos (a shared volume for api and worker). */
+    STORAGE_DIR: z.string().trim().min(1).default('./.data/media'),
     MOCK_PROVIDER_LATENCY_MS: z.coerce.number().int().min(0).default(5000),
 
     WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(64).default(4),

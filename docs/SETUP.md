@@ -150,3 +150,16 @@ pnpm --filter @avp/api run payments:recover -- --order <id заказа> --charg
 ```
 
 Ожидаемый результат: `{"status":"credited",…}`; `duplicate` значит, что платёж уже зачислен.
+
+### Создание видео (Phase 5, mock-провайдер)
+
+По умолчанию `PROVIDER_MODE=mock`: сети и расходов нет, «видео» — тестовый ролик.
+
+1. `git pull`, затем `set -a; source .env; set +a`, `pnpm db:migrate:deploy` и **заново** `pnpm --filter @avp/db run seed` (seed добавляет модель `mock-i2v-v1` и цену: 100 кредитов за 5 с, 200 за 10 с).
+2. `docker compose up -d --build`. Фото и видео лежат в томе `media` (`/data/media`), общем для `api` и `worker`.
+3. В Mini App: выберите фото, длительность, нажмите «Создать». Кредиты резервируются сразу, готовое видео приходит в чат с ботом, кредиты списываются.
+4. Проверка возврата: добавьте в описание `[fail]` — задача завершится ошибкой, кредиты вернутся на баланс, бот пришлёт сообщение.
+5. Логи: `docker compose logs worker --tail 100`.
+
+Реальный fal.ai: адаптера пока нет. Когда он появится, ключ кладётся **только** в локальный `.env` (`FAL_KEY=...`, `PROVIDER_MODE=fal`, `ALLOW_PAID_PROVIDER_CALLS=true`) и никогда не отправляется в чат или в git.
+

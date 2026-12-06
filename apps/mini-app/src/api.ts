@@ -20,6 +20,32 @@ export interface TopupPackage {
   credits: number;
 }
 
+export interface VideoModel {
+  modelId: string;
+  name: string;
+  description?: string;
+  durations: number[];
+  /** Credits by duration in seconds. */
+  prices: Record<string, number>;
+}
+
+export interface Generation {
+  id: string;
+  status: 'PROCESSING' | 'DONE' | 'FAILED';
+  priceCredits: number;
+  durationSeconds: number;
+  createdAt: string;
+  errorCode?: string;
+}
+
+export interface CreateGenerationInput {
+  assetId: string;
+  prompt?: string;
+  durationSeconds: number;
+  modelId?: string;
+  requestId: string;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -37,22 +63,37 @@ export interface ApiClient {
   getPackages(): Promise<TopupPackage[]>;
   /** Returns the Stars invoice URL for `WebApp.openInvoice`. */
   createInvoice(packageCode: string): Promise<string>;
+  getModels(): Promise<VideoModel[]>;
+  /** Uploads a photo as the raw request body; returns the asset id. */
+  uploadImage(file: Blob): Promise<string>;
+  createGeneration(input: CreateGenerationInput): Promise<Generation>;
+  getGeneration(id: string): Promise<Generation>;
+  listGenerations(): Promise<Generation[]>;
 }
 
 export function createApiClient(
   initData: string,
   doFetch: typeof fetch = fetch.bind(globalThis),
 ): ApiClient {
-  async function request(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
+  async function request(
+    method: 'GET' | 'POST',
+    path: string,
+    body?: unknown,
+    raw?: Blob,
+  ): Promise<unknown> {
     let res: Response;
     try {
       res = await doFetch(path, {
         method,
         headers: {
           authorization: `tma ${initData}`,
-          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+          ...(raw
+            ? { 'content-type': raw.type }
+            : body === undefined
+              ? {}
+              : { 'content-type': 'application/json' }),
         },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(raw ? { body: raw } : body === undefined ? {} : { body: JSON.stringify(body) }),
       });
     } catch {
       throw new ApiError(0, 'network');
@@ -84,6 +125,22 @@ export function createApiClient(
     },
     async getPackages() {
       return (await request('GET', '/api/packages')) as TopupPackage[];
+    },
+    async getModels() {
+      return (await request('GET', '/api/models')) as VideoModel[];
+    },
+    async uploadImage(file) {
+      const body = (await request('POST', '/api/uploads', undefined, file)) as { assetId: string };
+      return body.assetId;
+    },
+    async createGeneration(input) {
+      return (await post('/api/generations', input)) as Generation;
+    },
+    async getGeneration(id) {
+      return (await request('GET', `/api/generations/${encodeURIComponent(id)}`)) as Generation;
+    },
+    async listGenerations() {
+      return (await request('GET', '/api/generations')) as Generation[];
     },
     async createInvoice(packageCode) {
       const body = (await post('/api/payments/invoice', { packageCode })) as { invoiceUrl: string };

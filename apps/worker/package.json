@@ -14,9 +14,12 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
+    "@avp/bot": "workspace:*",
     "@avp/config": "workspace:*",
     "@avp/db": "workspace:*",
+    "@avp/generations": "workspace:*",
     "@avp/observability": "workspace:*",
+    "@avp/providers": "workspace:*",
     "@avp/queue": "workspace:*",
     "bullmq": "^6.7.10",
     "ioredis": "^6.0.0"

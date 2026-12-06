@@ -22,20 +22,31 @@
 ## Phase 4 — Wallet и Stars (4a/4b сделаны, PR `feat/phase4-wallet-stars`)
 
 - [x] Wallet-сервис в `packages/wallet`: `topup`, `getBalance`, обновление `cached_*` в одной транзакции (ADR-0011).
-- [ ] Hold/capture/release в `packages/wallet` (вместе с генерациями, Phase 5).
+- [x] Hold/capture/release в `packages/wallet` (Phase 5, ADR-0012).
 - [x] Интеграционные тесты ограничений ledger против реального Postgres: `packages/db/test/ledger.integration.test.ts` (`pnpm test:integration`).
 - [x] Интеграционные тесты top-up (идемпотентность, 20 параллельных доставок): `packages/wallet/test`.
-- [ ] Интеграционные тесты hold/capture/release — вместе с их реализацией.
+- [x] Интеграционные тесты hold/capture/release: `packages/wallet/test/holds.integration.test.ts`.
 - [x] Инвойсы Stars, `pre_checkout_query`, `successful_payment`, идемпотентность по `telegram_payment_charge_id`; экран пополнения в Mini App.
 - [ ] Возврат Stars (`refundStarPayment`), ежедневная сверка `wallet.reconcile`.
 - [ ] Повторная обработка платежей в статусе `RECEIVED`/`FAILED` (maintenance), срок жизни неоплаченных заказов (`EXPIRED`).
-- [ ] Хранение quotes (`generation_quotes`) и цены из `pricing`.
+- [x] Хранение quotes (`generation_quotes`) и цены из `pricing`.
 
-## Phase 5+ — генерации
+## Phase 5 — генерации (mock-провайдер, ADR-0012)
 
-- [ ] Mock provider + contract tests; затем fal adapter (только с разрешения владельца на платные вызовы).
-- [ ] Processors в worker вместо `notImplementedProcessor`.
-- [ ] R2-хранилище, доставка mp4 в Telegram.
+- [x] Mock provider + тесты; `PROVIDER_MODE`, защита от платных вызовов.
+- [x] `packages/generations`: загрузка фото, create (quote + hold), submit/poll/finalize, capture/release, доставка.
+- [x] Processors в worker, `/api/models`, `/api/uploads`, `/api/generations`, `sendVideo`.
+- [x] Mini App: экран «Создать видео», статус, история.
+- [x] Тесты: хранилище, проверка фото, вся цепочка на реальном Postgres (`packages/generations/test`).
+
+## После Phase 5
+
+- [ ] **Модерация загружаемых фото** — до реальных пользователей и платежей.
+- [ ] fal adapter (только с разрешения владельца на платные вызовы); защита от двойной отправки провайдеру.
+- [ ] Maintenance: `retention.cleanup` (фото 30 дней, видео 90), `holds.expire`, перепостановка зависших генераций.
+- [ ] Хранилище S3/R2 вместо локального диска.
+- [ ] Воспроизведение видео в Mini App (сейчас видео приходит в чат).
+- [ ] Возврат Stars, rate limits, бэкапы.
 
 ## Документы из §15 ТЗ, которых ещё нет
 

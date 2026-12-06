@@ -2,6 +2,8 @@ import { createBot, createFetchTelegramApi } from '@avp/bot';
 import { loadConfig } from '@avp/config';
 import { createPrismaClient, pingDatabase } from '@avp/db';
 import { createLogger } from '@avp/observability';
+import { createGenerationsService, createLocalStorage } from '@avp/generations';
+import { QUEUE_NAMES, createQueue, jobIds } from '@avp/queue';
 import { createWalletService } from '@avp/wallet';
 import { Redis } from 'ioredis';
 import { buildApp } from './app.js';
@@ -31,6 +33,23 @@ if (!config.TELEGRAM_WEBHOOK_SECRET) {
 
 const authStore = createPrismaAuthStore(prisma);
 const wallet = createWalletService(prisma);
+
+const generationQueue = createQueue(QUEUE_NAMES.generation, config.REDIS_URL);
+const generations = createGenerationsService({
+  prisma,
+  storage: createLocalStorage(config.STORAGE_DIR),
+  providerKey: config.PROVIDER_MODE,
+  logger,
+  queue: {
+    enqueueSubmit: async (generationId, correlationId) => {
+      await generationQueue.add(
+        'submit',
+        { generationId, correlationId },
+        { jobId: jobIds.submit(generationId) },
+      );
+    },
+  },
+});
 
 // ADR-0009 / ADR-0010: the bot is a library mounted here; it needs the token to talk to Telegram.
 const telegramApi = config.TELEGRAM_BOT_TOKEN
@@ -65,6 +84,7 @@ const app = await buildApp({
     authStore,
     webhookEvents: createPrismaWebhookEventStore(prisma),
     ...(payments ? { payments: { payments, wallet } } : {}),
+    generations,
     onUpdate: async (update) => {
       if (bot) {
         await bot.handleUpdate(update);
@@ -93,7 +113,7 @@ async function shutdown(signal: string) {
   force.unref();
   try {
     await app.close();
-    await Promise.allSettled([prisma.$disconnect(), redis.quit()]);
+    await Promise.allSettled([prisma.$disconnect(), redis.quit(), generationQueue.close()]);
     logger.info('shutdown complete');
     process.exit(0);
   } catch (err) {

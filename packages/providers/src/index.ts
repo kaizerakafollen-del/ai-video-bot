@@ -1,6 +1,6 @@
 /**
  * Provider adapter contract (docs/PROVIDER_ADAPTERS.md).
- * Phase 2 defines types only; `mock` and `fal` implementations arrive in Phase 5.
+ * `mock` is implemented (Phase 5); `fal` arrives later and only with the owner's go-ahead for paid calls.
  * Adapters never touch the DB or wallet — orchestration lives in the worker.
  */
 
@@ -52,6 +52,11 @@ export interface ProviderResult {
   raw: unknown;
 }
 
+export interface DownloadedVideo {
+  bytes: Uint8Array;
+  contentType: string;
+}
+
 export interface RawWebhookRequest {
   headers: Record<string, string | string[] | undefined>;
   rawBody: Buffer;
@@ -72,6 +77,25 @@ export interface VideoProviderAdapter {
   submit(input: SubmitInput): Promise<SubmitResult>;
   getStatus(job: ProviderJobRef): Promise<ProviderTaskStatus>;
   getResult(job: ProviderJobRef): Promise<ProviderResult>;
+  /** Fetches the finished video. Each adapter decides how (and from which hosts) it may do so. */
+  download(result: ProviderResult): Promise<DownloadedVideo>;
   verifyWebhook(req: RawWebhookRequest): Promise<ProviderWebhookEvent>;
   cancel?(job: ProviderJobRef): Promise<void>;
+}
+
+import { createMockProvider } from './mock.js';
+
+export { createMockProvider, type MockProviderOptions } from './mock.js';
+
+export interface CreateProviderOptions {
+  mockLatencyMs: number;
+}
+
+/** Builds the adapter for PROVIDER_MODE. `fal` is not implemented yet, so it cannot be started by accident. */
+export async function createVideoProvider(
+  key: ProviderGatewayKey,
+  options: CreateProviderOptions,
+): Promise<VideoProviderAdapter> {
+  if (key === 'mock') return createMockProvider({ latencyMs: options.mockLatencyMs });
+  throw new Error('the fal provider adapter is not implemented yet: use PROVIDER_MODE=mock');
 }
