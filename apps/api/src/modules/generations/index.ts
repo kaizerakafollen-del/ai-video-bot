@@ -3,6 +3,7 @@ import {
   generationIdParamsSchema,
   type GenerationView,
   type ModelView,
+  type TemplateView,
   type UploadResponse,
 } from '@avp/contracts';
 import {
@@ -28,6 +29,7 @@ const STATUS_BY_CODE: Record<GenerationErrorCode, number> = {
   IMAGE_TOO_LARGE: 413,
   ASSET_NOT_FOUND: 404,
   MODEL_NOT_FOUND: 404,
+  TEMPLATE_NOT_FOUND: 404,
   INVALID_DURATION: 400,
   PROMPT_TOO_LONG: 400,
   INSUFFICIENT_FUNDS: 402,
@@ -66,6 +68,13 @@ export const generationsPlugin: FastifyPluginAsync<GenerationsPluginOptions> = a
     const user = await activeUser(req, reply);
     if (!user) return reply;
     const body: ModelView[] = await opts.generations.listModels();
+    return body;
+  });
+
+  app.get('/templates', async (req, reply) => {
+    const user = await activeUser(req, reply);
+    if (!user) return reply;
+    const body: TemplateView[] = await opts.generations.listTemplates();
     return body;
   });
 

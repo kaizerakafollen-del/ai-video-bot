@@ -313,6 +313,119 @@ describe('create', () => {
   });
 });
 
+describe('templates', () => {
+  it('lists the enabled catalogue with prices from the effects model', async () => {
+    const h = harness();
+    const templates = await h.service.listTemplates();
+    expect(templates.length).toBeGreaterThanOrEqual(10);
+    const dance = templates.find((t) => t.slug === 'bouncy_dance');
+    expect(dance).toMatchObject({
+      category: 'dance',
+      durations: [5, 10],
+      prices: { '5': 85, '10': 165 },
+    });
+    // Free-form models and the effects model are separate catalogues.
+    const models = await h.service.listModels();
+    expect(models.map((m) => m.modelId)).toEqual(['mock-i2v-v1']);
+  });
+
+  it('creates a generation from a template: effect scene goes to the provider, price from the template model', async () => {
+    const h = harness();
+    const { userId } = await newUser(200n);
+    const assetId = await upload(h, userId);
+    const view = await h.service.create(
+      userId,
+      {
+        assetId,
+        durationSeconds: 5,
+        requestId: randomUUID(),
+        templateSlug: 'bouncy_dance',
+        prompt: 'ignored [fail]',
+      },
+      'test-correlation',
+    );
+    expect(view.priceCredits).toBe(85);
+    expect(await balance(userId)).toEqual({ available: 115n, reserved: 85n });
+    const row = await prisma.generationRequest.findUniqueOrThrow({
+      where: { id: view.id },
+      include: { quote: true, model: true },
+    });
+    expect(row.model.modelId).toBe('mock-effects-v1');
+    expect(row.promptOriginal).toBeNull();
+    expect(row.quote.settingsJson).toMatchObject({
+      templateSlug: 'bouncy_dance',
+      effectScene: 'bouncy_dance',
+      prompt: '',
+    });
+
+    // The free-form prompt is ignored for templates, so the [fail] marker does not apply.
+    await runUntilFinished(h, view.id);
+    expect(await h.service.get(userId, view.id)).toMatchObject({ status: 'DONE' });
+    expect(await balance(userId)).toEqual({ available: 115n, reserved: 0n });
+  });
+
+  it('passes the effect scene to the provider', async () => {
+    const h = harness();
+    const seen: unknown[] = [];
+    const original = h.run.provider.submit.bind(h.run.provider);
+    h.run.provider.submit = async (input) => {
+      seen.push(input.settings.extra);
+      return original(input);
+    };
+    const { userId } = await newUser(100n);
+    const assetId = await upload(h, userId);
+    const templated = await h.service.create(
+      userId,
+      { assetId, durationSeconds: 5, requestId: randomUUID(), templateSlug: 'poping' },
+      'c',
+    );
+    await submitGeneration(h.run, { generationId: templated.id, correlationId: 'c' });
+    expect(seen).toEqual([{ effectScene: 'poping' }]);
+  });
+
+  it('rejects an unknown or disabled template without charging', async () => {
+    const h = harness();
+    const { userId } = await newUser(200n);
+    const assetId = await upload(h, userId);
+    const attempt = (templateSlug: string) =>
+      codeOf(
+        h.service.create(
+          userId,
+          { assetId, durationSeconds: 5, requestId: randomUUID(), templateSlug },
+          'c',
+        ),
+      );
+    expect(await attempt('does_not_exist')).toBe('TEMPLATE_NOT_FOUND');
+
+    await prisma.videoTemplate.update({ where: { slug: 'black_wings' }, data: { enabled: false } });
+    try {
+      expect(await attempt('black_wings')).toBe('TEMPLATE_NOT_FOUND');
+      expect((await h.service.listTemplates()).some((t) => t.slug === 'black_wings')).toBe(false);
+    } finally {
+      await prisma.videoTemplate.update({
+        where: { slug: 'black_wings' },
+        data: { enabled: true },
+      });
+    }
+    expect(await balance(userId)).toEqual({ available: 200n, reserved: 0n });
+  });
+
+  it('rejects a duration the template model does not support', async () => {
+    const h = harness();
+    const { userId } = await newUser(200n);
+    const assetId = await upload(h, userId);
+    expect(
+      await codeOf(
+        h.service.create(
+          userId,
+          { assetId, durationSeconds: 7, requestId: randomUUID(), templateSlug: 'poping' },
+          'c',
+        ),
+      ),
+    ).toBe('INVALID_DURATION');
+  });
+});
+
 describe('the full chain on the mock provider', () => {
   it('success: captures the credits and delivers the video once', async () => {
     const h = harness();

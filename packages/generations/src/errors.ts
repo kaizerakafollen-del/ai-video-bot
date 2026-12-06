@@ -3,6 +3,7 @@ export type GenerationErrorCode =
   | 'IMAGE_TOO_LARGE'
   | 'ASSET_NOT_FOUND'
   | 'MODEL_NOT_FOUND'
+  | 'TEMPLATE_NOT_FOUND'
   | 'INVALID_DURATION'
   | 'PROMPT_TOO_LONG'
   | 'INSUFFICIENT_FUNDS'

@@ -143,11 +143,16 @@ export async function submitGeneration(deps: RunDeps, params: StepParams): Promi
     if (!job?.providerTaskId) {
       const input = generation.inputs.find((i) => i.inputRole === 'START_IMAGE');
       if (!input) throw new Error('generation has no start image');
-      const quoted = generation.quote.settingsJson as { prompt?: string; durationSeconds?: number };
+      const quoted = generation.quote.settingsJson as {
+        prompt?: string;
+        durationSeconds?: number;
+        effectScene?: string;
+      };
       const settings: GenerationSettings = {
         prompt: quoted.prompt ?? '',
         durationSeconds: Number(quoted.durationSeconds),
         startImageUrl: `storage://${input.asset.storageKey}`,
+        ...(quoted.effectScene ? { extra: { effectScene: quoted.effectScene } } : {}),
       };
       const model = { modelId: generation.model.modelId, endpoint: generation.model.endpoint };
       const validation = provider.validate(model, settings);

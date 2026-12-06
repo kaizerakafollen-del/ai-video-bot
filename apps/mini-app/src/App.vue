@@ -6,6 +6,7 @@ import {
   type ApiClient,
   type Generation,
   type Session,
+  type Template,
   type TopupPackage,
   type VideoModel,
   type Wallet,
@@ -25,6 +26,10 @@ const buying = ref<string>();
 const walletError = ref(false);
 const paymentNote = ref<'pending' | 'cancelled' | 'failed'>();
 const model = ref<VideoModel>();
+const templates = ref<Template[]>([]);
+/** Undefined = the catalogue; 'custom' = free-form description; otherwise a catalogue template. */
+const selected = ref<'custom' | Template>();
+const category = ref('all');
 const file = ref<File>();
 const prompt = ref('');
 const duration = ref(5);
@@ -49,7 +54,42 @@ async function loadWallet() {
   }
 }
 
-const price = computed(() => model.value?.prices[String(duration.value)]);
+const CATEGORY_LABELS: Record<string, string> = {
+  all: 'Все',
+  dance: 'Танцы',
+  meme: 'Мемы',
+  transform: 'Превращения',
+  adventure: 'Приключения',
+};
+const categories = computed(() => ['all', ...new Set(templates.value.map((t) => t.category))]);
+const visible = computed(() =>
+  category.value === 'all'
+    ? templates.value
+    : templates.value.filter((t) => t.category === category.value),
+);
+/** The catalogue is the home screen; without templates the free-form form is shown directly. */
+const mode = computed<'catalogue' | 'form' | undefined>(() => {
+  if (selected.value) return 'form';
+  if (templates.value.length > 0) return 'catalogue';
+  return model.value ? 'form' : undefined;
+});
+const chosen = computed(() => (typeof selected.value === 'object' ? selected.value : undefined));
+const options = computed(() => chosen.value ?? model.value);
+const price = computed(() => options.value?.prices[String(duration.value)]);
+const fromPrice = (t: Template) => Math.min(...Object.values(t.prices));
+const cover = (slug: string) => {
+  let h = 0;
+  for (const ch of slug) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return `linear-gradient(150deg, hsl(${h} 85% 62%), hsl(${(h + 55) % 360} 70% 42%))`;
+};
+
+function choose(next: 'custom' | Template) {
+  selected.value = next;
+  createError.value = undefined;
+  file.value = undefined;
+  const durations = (typeof next === 'object' ? next : model.value)?.durations ?? [5];
+  if (!durations.includes(duration.value)) duration.value = durations[0] ?? 5;
+}
 const busy = computed(() => creating.value || current.value?.status === 'PROCESSING');
 
 const CREATE_ERRORS: Record<string, string> = {
@@ -72,8 +112,13 @@ function createErrorText(err: unknown): string {
 async function loadGenerations() {
   if (!client) return;
   try {
-    const [m, list] = await Promise.all([client.getModels(), client.listGenerations()]);
+    const [m, list, tpl] = await Promise.all([
+      client.getModels(),
+      client.listGenerations(),
+      client.getTemplates().catch(() => [] as Template[]),
+    ]);
     model.value = m[0];
+    templates.value = tpl;
     if (m[0] && !m[0].durations.includes(duration.value)) duration.value = m[0].durations[0] ?? 5;
     history.value = list;
     const active = list.find((g) => g.status === 'PROCESSING');
@@ -120,8 +165,9 @@ async function createVideo() {
     const assetId = await client.uploadImage(file.value);
     const g = await client.createGeneration({
       assetId,
-      ...(prompt.value.trim() ? { prompt: prompt.value.trim() } : {}),
+      ...(!chosen.value && prompt.value.trim() ? { prompt: prompt.value.trim() } : {}),
       durationSeconds: duration.value,
+      ...(chosen.value ? { templateSlug: chosen.value.slug } : {}),
       requestId: crypto.randomUUID(),
     });
     current.value = g;
@@ -261,34 +307,75 @@ onBeforeUnmount(() => {
         </p>
       </section>
 
-      <template v-if="model">
-        <h2>Создать видео</h2>
-        <form class="create" @submit.prevent="createVideo">
-          <label>
-            Фото
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              :disabled="busy"
-              @change="onFile"
-            />
-          </label>
-          <label>
-            Описание (необязательно)
-            <textarea v-model="prompt" rows="3" maxlength="2500" :disabled="busy"></textarea>
-          </label>
-          <label>
-            Длительность
-            <select v-model.number="duration" :disabled="busy">
-              <option v-for="d in model.durations" :key="d" :value="d">
-                {{ d }} с — {{ model.prices[String(d)] }} кредитов
-              </option>
-            </select>
-          </label>
-          <button type="submit" :disabled="!file || busy">
-            Создать{{ price !== undefined ? ` за ${price} кредитов` : '' }}
+      <template v-if="mode">
+        <template v-if="mode === 'catalogue'">
+          <h2>Выберите шаблон</h2>
+          <p class="muted">Выберите сюжет, загрузите своё фото, остальное сделаем мы.</p>
+          <div class="chips">
+            <button
+              v-for="c in categories"
+              :key="c"
+              type="button"
+              class="chip"
+              :class="{ active: c === category }"
+              @click="category = c"
+            >
+              {{ CATEGORY_LABELS[c] ?? c }}
+            </button>
+          </div>
+          <ul class="templates">
+            <li v-for="t in visible" :key="t.slug">
+              <button type="button" class="tile" @click="choose(t)">
+                <span class="cover" :style="{ background: cover(t.slug) }">
+                  <span class="badge">от {{ fromPrice(t) }} кр.</span>
+                </span>
+                <span class="tile-title">{{ t.title }}</span>
+              </button>
+            </li>
+            <li v-if="model">
+              <button type="button" class="tile" @click="choose('custom')">
+                <span class="cover custom"><span class="badge">своё описание</span></span>
+                <span class="tile-title">Своё видео</span>
+              </button>
+            </li>
+          </ul>
+        </template>
+
+        <template v-else>
+          <button type="button" class="link back" :disabled="busy" @click="selected = undefined">
+            ← Все шаблоны
           </button>
-        </form>
+          <h2>{{ chosen ? chosen.title : 'Своё видео' }}</h2>
+          <p v-if="chosen?.description" class="muted">{{ chosen.description }}</p>
+          <form class="create" @submit.prevent="createVideo">
+            <label>
+              Ваше фото
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                :disabled="busy"
+                @change="onFile"
+              />
+            </label>
+            <label v-if="!chosen">
+              Описание (необязательно)
+              <textarea v-model="prompt" rows="3" maxlength="2500" :disabled="busy"></textarea>
+            </label>
+            <label v-if="options">
+              Длительность
+              <select v-model.number="duration" :disabled="busy">
+                <option v-for="d in options.durations" :key="d" :value="d">
+                  {{ d }} с — {{ options.prices[String(d)] }} кредитов
+                </option>
+              </select>
+            </label>
+            <p class="muted">Загружайте только своё фото или фото человека, который согласен.</p>
+            <button type="submit" :disabled="!file || busy">
+              Создать{{ price !== undefined ? ` за ${price} кредитов` : '' }}
+            </button>
+          </form>
+        </template>
+
         <p v-if="createError" class="error">{{ createError }}</p>
         <p v-if="current?.status === 'PROCESSING'" class="muted">
           Видео создаётся, обычно это занимает до минуты…
@@ -400,6 +487,68 @@ button {
   font: inherit;
   padding: 8px;
   border-radius: 8px;
+}
+.chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+.chip {
+  width: auto;
+  flex: none;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 0.9em;
+  background: var(--tg-theme-secondary-bg-color, rgba(128, 128, 128, 0.18));
+  color: var(--tg-theme-text-color, inherit);
+}
+.chip.active {
+  background: var(--tg-theme-button-color, #2481cc);
+  color: var(--tg-theme-button-text-color, #fff);
+}
+.templates {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 12px;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+.cover {
+  position: relative;
+  display: block;
+  height: 130px;
+  border-radius: 16px;
+}
+.cover.custom {
+  background: var(--tg-theme-secondary-bg-color, rgba(128, 128, 128, 0.18));
+}
+.badge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.75em;
+  font-weight: 600;
+  background: #fff;
+  color: #111;
+}
+.tile-title {
+  font-weight: 600;
+}
+.back {
+  display: inline-block;
+  min-height: 44px;
 }
 .history {
   list-style: none;

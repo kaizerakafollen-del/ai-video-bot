@@ -113,4 +113,23 @@ describe('api client', () => {
       api.createGeneration({ assetId: 'a', durationSeconds: 5, requestId: 'r' }),
     ).rejects.toMatchObject({ status: 402, code: 'insufficient_funds' });
   });
+
+  it('getTemplates uses GET; createGeneration passes templateSlug', async () => {
+    const templates = [
+      { slug: 'bouncy_dance', title: 'T', category: 'dance', durations: [5], prices: { '5': 85 } },
+    ];
+    const f = vi.fn(async (_u: string, _i?: RequestInit) => json(templates));
+    const api = createApiClient('init', f as unknown as typeof fetch);
+    expect(await api.getTemplates()).toEqual(templates);
+    await api.createGeneration({
+      assetId: 'a',
+      durationSeconds: 5,
+      requestId: 'r',
+      templateSlug: 'bouncy_dance',
+    });
+    const calls = f.mock.calls as [string, RequestInit][];
+    expect(calls[0]![0]).toBe('/api/templates');
+    expect(calls[0]![1].method).toBe('GET');
+    expect(JSON.parse(calls[1]![1].body as string).templateSlug).toBe('bouncy_dance');
+  });
 });

@@ -6,7 +6,13 @@ import { GenerationError } from './errors.js';
 import { detectImage } from './images.js';
 import { failGeneration } from './lifecycle.js';
 import type { MediaStorage } from './storage.js';
-import { ACTIVE_STATUSES, publicStatus, type GenerationView, type ModelView } from './view.js';
+import {
+  ACTIVE_STATUSES,
+  publicStatus,
+  type GenerationView,
+  type ModelView,
+  type TemplateView,
+} from './view.js';
 
 export const MAX_PROMPT_LENGTH = 2500;
 /** Documented retention (COMPLIANCE_CHECKLIST): source photos 30 days, videos 90 days. */
@@ -41,12 +47,15 @@ export interface CreateGenerationInput {
   prompt?: string | undefined;
   durationSeconds: number;
   modelId?: string | undefined;
+  /** A catalogue template (`video_templates.slug`): the price and the effect come from it. */
+  templateSlug?: string | undefined;
   /** Client-generated id of this attempt: a retry with the same id returns the same generation. */
   requestId: string;
 }
 
 export interface GenerationsService {
   listModels(): Promise<ModelView[]>;
+  listTemplates(): Promise<TemplateView[]>;
   uploadImage(userId: string, bytes: Uint8Array): Promise<{ assetId: string }>;
   create(
     userId: string,
@@ -86,11 +95,20 @@ export function createGenerationsService(deps: GenerationsServiceDeps): Generati
     provider: { gatewayName: providerKey },
     pricingVersion: { is: { active: true } },
   } satisfies Prisma.AiModelWhereInput;
+  /** Free-form image-to-video models and the template (effects) model are different catalogues. */
+  const freeFormModelWhere = {
+    ...enabledModelWhere,
+    capabilities: { is: { modes: { has: 'image-to-video' } } },
+  } satisfies Prisma.AiModelWhereInput;
+  const effectsModelWhere = {
+    ...enabledModelWhere,
+    capabilities: { is: { modes: { has: 'effects' } } },
+  } satisfies Prisma.AiModelWhereInput;
 
   return {
     async listModels() {
       const models = await prisma.aiModel.findMany({
-        where: enabledModelWhere,
+        where: freeFormModelWhere,
         include: { capabilities: true, pricingVersion: true },
         orderBy: { createdAt: 'asc' },
       });
@@ -115,6 +133,37 @@ export function createGenerationsService(deps: GenerationsServiceDeps): Generati
         });
       }
       return views;
+    },
+
+    async listTemplates() {
+      const model = await prisma.aiModel.findFirst({
+        where: effectsModelWhere,
+        include: { capabilities: true, pricingVersion: true },
+        orderBy: { createdAt: 'asc' },
+      });
+      if (!model?.capabilities || !model.pricingVersion) return [];
+      const prices: Record<string, number> = {};
+      for (const duration of model.capabilities.durations) {
+        prices[String(duration)] = Number(
+          quoteForDuration(
+            model.pricingVersion.pricingFormula,
+            duration,
+            model.pricingVersion.targetMarginBp,
+          ).credits,
+        );
+      }
+      const templates = await prisma.videoTemplate.findMany({
+        where: { enabled: true },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      });
+      return templates.map((t) => ({
+        slug: t.slug,
+        title: t.titleRu,
+        ...(t.descriptionRu ? { description: t.descriptionRu } : {}),
+        category: t.category,
+        durations: model.capabilities!.durations,
+        prices,
+      }));
     },
 
     async uploadImage(userId, bytes) {
@@ -153,7 +202,17 @@ export function createGenerationsService(deps: GenerationsServiceDeps): Generati
     },
 
     async create(userId, input, correlationId) {
-      const prompt = input.prompt?.trim() || undefined;
+      const template = input.templateSlug
+        ? await prisma.videoTemplate.findFirst({
+            where: { slug: input.templateSlug, enabled: true },
+            select: { slug: true, effectScene: true },
+          })
+        : null;
+      if (input.templateSlug && !template) {
+        throw new GenerationError('TEMPLATE_NOT_FOUND', 'template not found');
+      }
+      // A template decides the result itself: a free-form prompt is ignored.
+      const prompt = template ? undefined : input.prompt?.trim() || undefined;
       if (prompt && prompt.length > MAX_PROMPT_LENGTH) {
         throw new GenerationError('PROMPT_TOO_LONG', 'prompt is too long');
       }
@@ -171,7 +230,9 @@ export function createGenerationsService(deps: GenerationsServiceDeps): Generati
       if (!asset) throw new GenerationError('ASSET_NOT_FOUND', 'image not found');
 
       const model = await prisma.aiModel.findFirst({
-        where: { ...enabledModelWhere, ...(input.modelId ? { modelId: input.modelId } : {}) },
+        where: template
+          ? effectsModelWhere
+          : { ...freeFormModelWhere, ...(input.modelId ? { modelId: input.modelId } : {}) },
         include: { capabilities: true, pricingVersion: true },
         orderBy: { createdAt: 'asc' },
       });
@@ -220,6 +281,9 @@ export function createGenerationsService(deps: GenerationsServiceDeps): Generati
                 prompt: prompt ?? '',
                 durationSeconds: input.durationSeconds,
                 assetId: asset.id,
+                ...(template
+                  ? { templateSlug: template.slug, effectScene: template.effectScene }
+                  : {}),
               },
               priceCredits: price.credits,
               providerCostEstimateMicros: price.providerCostUsdMicros,
