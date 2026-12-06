@@ -72,4 +72,45 @@ describe('api client', () => {
     expect(url).toBe('/api/payments/invoice');
     expect(JSON.parse(init.body as string)).toEqual({ packageCode: 'starter' });
   });
+
+  it('uploadImage sends the raw file with its own content type', async () => {
+    const f = vi.fn(async (_u: string, _i?: RequestInit) => json({ assetId: 'a1' }, 201));
+    const api = createApiClient('init', f as unknown as typeof fetch);
+    const file = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' });
+    expect(await api.uploadImage(file)).toBe('a1');
+    const [url, init] = f.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('/api/uploads');
+    expect(init.method).toBe('POST');
+    expect((init.headers as Record<string, string>)['content-type']).toBe('image/png');
+    expect(init.body).toBe(file);
+  });
+
+  it('createGeneration posts JSON; getGeneration and listGenerations use GET', async () => {
+    const generation = {
+      id: 'g1',
+      status: 'PROCESSING',
+      priceCredits: 100,
+      durationSeconds: 5,
+      createdAt: 'x',
+    };
+    const f = vi.fn(async (_u: string, _i?: RequestInit) => json(generation));
+    const api = createApiClient('init', f as unknown as typeof fetch);
+    const input = { assetId: 'a', durationSeconds: 5, requestId: 'r', prompt: 'hi' };
+    expect(await api.createGeneration(input)).toEqual(generation);
+    await api.getGeneration('g1');
+    await api.listGenerations();
+    const calls = f.mock.calls as [string, RequestInit][];
+    expect(JSON.parse(calls[0]![1].body as string)).toEqual(input);
+    expect(calls[1]![0]).toBe('/api/generations/g1');
+    expect(calls[1]![1].method).toBe('GET');
+    expect(calls[2]![0]).toBe('/api/generations');
+  });
+
+  it('maps insufficient_funds to ApiError(402)', async () => {
+    const f = vi.fn(async () => json({ error: 'insufficient_funds' }, 402));
+    const api = createApiClient('init', f as unknown as typeof fetch);
+    await expect(
+      api.createGeneration({ assetId: 'a', durationSeconds: 5, requestId: 'r' }),
+    ).rejects.toMatchObject({ status: 402, code: 'insufficient_funds' });
+  });
 });

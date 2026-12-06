@@ -21,6 +21,8 @@ export interface TelegramModuleOptions {
   onUpdate: UpdateHandler;
   /** Wallet routes (balance, packages, invoice). Omitted in tests that do not need them. */
   payments?: Pick<PaymentsPluginOptions, 'payments' | 'wallet'>;
+  /** Video generation routes (models, upload, create, status). */
+  generations?: GenerationsPluginOptions['generations'];
 }
 
 export interface BuildAppOptions {
@@ -80,6 +82,14 @@ export async function buildApp({
           events: telegram.webhookEvents,
           onUpdate: telegram.onUpdate,
         });
+        if (telegram.generations) {
+          await api.register(generationsPlugin, {
+            botToken: telegram.botToken,
+            initDataMaxAgeSeconds: telegram.initDataMaxAgeSeconds,
+            authStore: telegram.authStore,
+            generations: telegram.generations,
+          });
+        }
         if (telegram.payments) {
           await api.register(paymentsPlugin, {
             botToken: telegram.botToken,

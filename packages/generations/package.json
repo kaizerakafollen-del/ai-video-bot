@@ -1,0 +1,27 @@
+{
+  "name": "@avp/generations",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Generation lifecycle: upload, quote + hold, provider submit/poll, capture/release, delivery",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@avp/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@avp/db": "workspace:*",
+    "@avp/pricing": "workspace:*",
+    "@avp/providers": "workspace:*",
+    "@avp/wallet": "workspace:*"
+  }
+}

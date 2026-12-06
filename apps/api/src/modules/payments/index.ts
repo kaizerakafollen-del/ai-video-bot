@@ -5,8 +5,9 @@ import {
   type WalletResponse,
 } from '@avp/contracts';
 import type { WalletService } from '@avp/wallet';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { authenticateTma, isConsentRequired, type AuthStore } from '../auth/index.js';
+import type { FastifyPluginAsync } from 'fastify';
+import { createActiveUserGuard } from '../auth/active-user.js';
+import type { AuthStore } from '../auth/index.js';
 import type { PaymentsService } from './service.js';
 
 export type { PaymentsService } from './service.js';
@@ -24,21 +25,7 @@ export interface PaymentsPluginOptions {
 
 /** Mini App routes for the wallet: balance, top-up packages, Stars invoice. */
 export const paymentsPlugin: FastifyPluginAsync<PaymentsPluginOptions> = async (app, opts) => {
-  /** Verified, active user; otherwise the reply has been sent and undefined is returned. */
-  async function activeUser(req: FastifyRequest, reply: FastifyReply) {
-    if (!opts.botToken) {
-      void reply.code(503).send({ error: 'not_configured', requestId: req.id });
-      return undefined;
-    }
-    const telegramUser = authenticateTma(req, reply, opts);
-    if (!telegramUser) return undefined;
-    const user = await opts.authStore.registerTelegramUser(telegramUser);
-    if (user.status !== 'ACTIVE') {
-      void reply.code(403).send({ error: 'user_blocked', requestId: req.id });
-      return undefined;
-    }
-    return user;
-  }
+  const activeUser = createActiveUserGuard(opts);
 
   app.get('/wallet', async (req, reply) => {
     const user = await activeUser(req, reply);
@@ -59,16 +46,12 @@ export const paymentsPlugin: FastifyPluginAsync<PaymentsPluginOptions> = async (
   });
 
   app.post('/payments/invoice', async (req, reply) => {
-    const user = await activeUser(req, reply);
+    const user = await activeUser(req, reply, { requireConsent: true });
     if (!user) return reply;
 
     const parsed = createInvoiceRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: 'invalid_request', requestId: req.id });
-    }
-    // Paying requires accepted Terms: the money buys a service the user has agreed to.
-    if (await isConsentRequired(opts.authStore, user.userId)) {
-      return reply.code(403).send({ error: 'consent_required', requestId: req.id });
     }
     const result = await opts.payments.createInvoice(user.userId, parsed.data.packageCode);
     if (!result.ok) {

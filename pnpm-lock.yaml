@@ -217,9 +217,15 @@ importers:
       '@avp/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@avp/generations':
+        specifier: workspace:*
+        version: link:../../packages/generations
       '@avp/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      '@avp/queue':
+        specifier: workspace:*
+        version: link:../../packages/queue
       '@avp/telegram':
         specifier: workspace:*
         version: link:../../packages/telegram
@@ -253,15 +259,24 @@ importers:
 
   apps/worker:
     dependencies:
+      '@avp/bot':
+        specifier: workspace:*
+        version: link:../bot
       '@avp/config':
         specifier: workspace:*
         version: link:../../packages/config
       '@avp/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@avp/generations':
+        specifier: workspace:*
+        version: link:../../packages/generations
       '@avp/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      '@avp/providers':
+        specifier: workspace:*
+        version: link:../../packages/providers
       '@avp/queue':
         specifier: workspace:*
         version: link:../../packages/queue
@@ -299,6 +314,21 @@ importers:
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
+
+  packages/generations:
+    dependencies:
+      '@avp/db':
+        specifier: workspace:*
+        version: link:../db
+      '@avp/pricing':
+        specifier: workspace:*
+        version: link:../pricing
+      '@avp/providers':
+        specifier: workspace:*
+        version: link:../providers
+      '@avp/wallet':
+        specifier: workspace:*
+        version: link:../wallet
 
   packages/observability:
     dependencies:

@@ -85,4 +85,26 @@ describe('createFetchTelegramApi', () => {
     expect(err.message).not.toContain(TOKEN);
     expect(String(err.stack)).not.toContain('SECRET-token');
   });
+
+  it('sendVideo uploads multipart form data and returns the file id', async () => {
+    const f = fakeFetch({ ok: true, result: { video: { file_id: 'FILE123' } } });
+    const api = createFetchTelegramApi({ token: TOKEN, fetch: f });
+    const bytes = new Uint8Array([1, 2, 3, 4]);
+    const result = await api.sendVideo(
+      7,
+      { bytes, filename: 'video.mp4', contentType: 'video/mp4' },
+      { caption: 'Готово' },
+    );
+    expect(result).toEqual({ fileId: 'FILE123' });
+    const [url, init] = f.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`https://api.telegram.org/bot${TOKEN}/sendVideo`);
+    expect(init.headers).toBeUndefined();
+    const form = init.body as FormData;
+    expect(form).toBeInstanceOf(FormData);
+    expect(form.get('chat_id')).toBe('7');
+    expect(form.get('caption')).toBe('Готово');
+    const file = form.get('video') as File;
+    expect(file.name).toBe('video.mp4');
+    expect(file.size).toBe(4);
+  });
 });

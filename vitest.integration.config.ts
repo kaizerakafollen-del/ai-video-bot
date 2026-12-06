@@ -12,6 +12,10 @@ export default defineConfig({
     alias: {
       '@avp/db': fileURLToPath(new URL('./packages/db/src/index.ts', import.meta.url)),
       '@avp/wallet': fileURLToPath(new URL('./packages/wallet/src/index.ts', import.meta.url)),
+      '@avp/pricing': fileURLToPath(new URL('./packages/pricing/src/index.ts', import.meta.url)),
+      '@avp/providers': fileURLToPath(
+        new URL('./packages/providers/src/index.ts', import.meta.url),
+      ),
     },
   },
   test: {

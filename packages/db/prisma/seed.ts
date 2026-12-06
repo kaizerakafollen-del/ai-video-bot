@@ -110,6 +110,61 @@ async function main() {
     },
   });
 
+  // Mock model: the whole generation chain works without paid provider calls. The API serves
+  // models of the provider that matches PROVIDER_MODE, so this one is invisible with PROVIDER_MODE=fal.
+  const mockProvider = await prisma.provider.findUniqueOrThrow({
+    where: { vendorName_gatewayName: { vendorName: 'mock', gatewayName: 'mock' } },
+  });
+  const mockModel = await prisma.aiModel.upsert({
+    where: { modelId: 'mock-i2v-v1' },
+    update: {},
+    create: {
+      providerId: mockProvider.id,
+      vendor: 'mock',
+      modelId: 'mock-i2v-v1',
+      displayNameRu: 'Тестовая модель (mock)',
+      descriptionRu: 'Не обращается к платным провайдерам: возвращает короткое тестовое видео.',
+      endpoint: 'mock/image-to-video',
+      status: 'ENABLED',
+    },
+  });
+  await prisma.modelCapability.upsert({
+    where: { modelId: mockModel.id },
+    update: {},
+    create: {
+      modelId: mockModel.id,
+      modes: ['image-to-video'],
+      durations: [5, 10],
+      resolutions: [],
+      aspectRatios: [],
+      audioSupported: false,
+      maxReferenceCount: 0,
+      inputSchema: {
+        prompt: { type: 'string', required: false, maxLength: 2500 },
+        image_url: { type: 'string', required: true },
+        duration: { type: 'enum', values: ['5', '10'], default: '5' },
+      },
+    },
+  });
+  const mockPricing = await prisma.modelPricingVersion.upsert({
+    where: { modelId_version: { modelId: mockModel.id, version: 1 } },
+    update: {},
+    create: {
+      modelId: mockModel.id,
+      version: 1,
+      validFrom: new Date('2026-12-02T00:00:00Z'),
+      active: true,
+      targetMarginBp: 0,
+      // Price set by the owner: 100 credits per 5 seconds (1 credit = 1 Star).
+      pricingFormula: { kind: 'fixed_credits', by_duration_credits: { '5': 100, '10': 200 } },
+      providerPriceSnapshot: { source: 'mock', note: 'no provider cost' },
+    },
+  });
+  await prisma.aiModel.update({
+    where: { id: mockModel.id },
+    data: { pricingVersionId: mockPricing.id },
+  });
+
   const counts = {
     topupPackages: await prisma.topupPackage.count(),
     providers: await prisma.provider.count(),

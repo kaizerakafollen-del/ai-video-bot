@@ -45,6 +45,15 @@ _Обновлено: 2026-12-05. Завершены Phase 0, 1, 2, 3a и 3b._
 - Mini-app: баланс, пакеты пополнения, оплата через `openInvoice`.
 - После обновления нужно заново выполнить `pnpm --filter @avp/bot run telegram:setup` (новый `allowed_updates`).
 
+### Phase 5 — создание видео (mock-провайдер)
+
+- `packages/wallet`: `postHold`/`postCapture`/`postRelease` (ADR-0012).
+- `packages/providers`: mock-адаптер (`[fail]` в промпте → ошибка), фабрика по `PROVIDER_MODE`; `fal` пока отказывается стартовать.
+- `packages/generations`: загрузка фото (тип по байтам), create (quote + hold под блокировкой кошелька, идемпотентность по `requestId`), submit/poll/finalize/fail, доставка в Telegram, локальное хранилище.
+- `apps/api`: `GET /api/models`, `POST /api/uploads`, `POST/GET /api/generations`; `apps/worker`: processors; `apps/bot`: `sendVideo`.
+- Mini App: экран «Создать видео» (фото, описание, 5/10 с, цена, статус, история). Цена: 100 кредитов за 5 с.
+- Ограничения: нет модерации фото, нет maintenance-задач, нет адаптера fal, видео приходит только в чат. Подробнее в ADR-0012.
+
 ## Проверено (2026-12-02)
 
 - `pnpm check`: lint, typecheck, 16 тестов, build — OK. `pnpm format:check` — OK.

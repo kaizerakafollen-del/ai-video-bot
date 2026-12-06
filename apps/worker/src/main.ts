@@ -1,8 +1,16 @@
+import { createFetchTelegramApi } from '@avp/bot';
 import { loadConfig } from '@avp/config';
 import { createPrismaClient, pingDatabase } from '@avp/db';
+import { createLocalStorage } from '@avp/generations';
 import { createLogger } from '@avp/observability';
-import { QUEUE_NAMES, createWorker, type QueueName } from '@avp/queue';
+import { createVideoProvider } from '@avp/providers';
+import { QUEUE_NAMES, createQueue, createWorker, type QueueName } from '@avp/queue';
 import { Redis } from 'ioredis';
+import {
+  createBullRunQueue,
+  createDeliveryProcessor,
+  createGenerationProcessor,
+} from './generation-processors.js';
 import { createHealthServer } from './health-server.js';
 import { notImplementedProcessor } from './processors.js';
 
@@ -21,8 +29,38 @@ const redis = new Redis(config.REDIS_URL, {
 });
 redis.on('error', (err) => logger.warn({ err: err.message }, 'redis connection error'));
 
+// PROVIDER_MODE=fal is refused here until the fal adapter exists: no accidental paid calls.
+const provider = await createVideoProvider(config.PROVIDER_MODE, {
+  mockLatencyMs: config.MOCK_PROVIDER_LATENCY_MS,
+});
+const storage = createLocalStorage(config.STORAGE_DIR);
+const telegram = config.TELEGRAM_BOT_TOKEN
+  ? createFetchTelegramApi({ token: config.TELEGRAM_BOT_TOKEN })
+  : undefined;
+if (!telegram) logger.warn('TELEGRAM_BOT_TOKEN is not set: videos cannot be delivered');
+
+const producers = {
+  generation: createQueue(QUEUE_NAMES.generation, config.REDIS_URL),
+  delivery: createQueue(QUEUE_NAMES.delivery, config.REDIS_URL),
+};
+const runDeps = {
+  prisma,
+  provider,
+  storage,
+  queue: createBullRunQueue(producers),
+  logger,
+};
+
+function processorFor(name: QueueName) {
+  if (name === QUEUE_NAMES.generation) return createGenerationProcessor(runDeps);
+  if (name === QUEUE_NAMES.delivery) {
+    return createDeliveryProcessor({ prisma, storage, telegram });
+  }
+  return notImplementedProcessor(name, logger);
+}
+
 const workers = (Object.values(QUEUE_NAMES) as QueueName[]).map((name) => {
-  const worker = createWorker(name, config.REDIS_URL, notImplementedProcessor(name, logger), {
+  const worker = createWorker(name, config.REDIS_URL, processorFor(name) as never, {
     concurrency: config.WORKER_CONCURRENCY,
   });
   worker.on('failed', (job, err) =>
@@ -64,6 +102,7 @@ async function shutdown(signal: string) {
   force.unref();
   // Let in-flight jobs finish; BullMQ stops fetching new ones immediately.
   await Promise.allSettled(workers.map((w) => w.close()));
+  await Promise.allSettled(Object.values(producers).map((q) => q.close()));
   await new Promise<void>((resolve) => health.close(() => resolve()));
   await Promise.allSettled([prisma.$disconnect(), redis.quit()]);
   logger.info('shutdown complete');

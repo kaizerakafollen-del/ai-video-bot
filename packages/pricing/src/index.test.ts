@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ceilDiv, priceFromProviderCost, type PriceRules } from './index.js';
+import { ceilDiv, priceFromProviderCost, quoteForDuration, type PriceRules } from './index.js';
 
 const rules: PriceRules = {
   targetMarginBp: 4000n,
@@ -38,5 +38,42 @@ describe('pricing math', () => {
     expect(priceFromProviderCost(350_000n, { ...rules, roundingStepCredits: 5n }).credits).toBe(
       55n,
     );
+  });
+});
+
+describe('quoteForDuration', () => {
+  const fixed = { kind: 'fixed_credits', by_duration_credits: { '5': 100, '10': 200 } };
+
+  it('fixed_credits: price by duration, no provider cost', () => {
+    expect(quoteForDuration(fixed, 5, 0)).toEqual({ credits: 100n, providerCostUsdMicros: 0n });
+    expect(quoteForDuration(fixed, 10, 0).credits).toBe(200n);
+  });
+
+  it('fixed_table: goes through the margin formula', () => {
+    const table = {
+      kind: 'fixed_table',
+      by_duration_usd_micros: { '5': 350000 },
+      overhead_usd_micros: 25000,
+      failure_reserve_bp: 500,
+      star_usd_micros: 13000,
+      credits_per_xtr: 1,
+      min_price_credits: 10,
+      rounding_step_credits: 1,
+    };
+    const quote = quoteForDuration(table, 5, 4000);
+    expect(quote.providerCostUsdMicros).toBe(350000n);
+    expect(quote.credits).toBeGreaterThan(0n);
+  });
+
+  it('rejects unknown kinds, unsupported durations and malformed formulas', () => {
+    expect(() => quoteForDuration(fixed, 7, 0)).toThrow(RangeError);
+    expect(() => quoteForDuration({ kind: 'magic' }, 5, 0)).toThrow(RangeError);
+    expect(() => quoteForDuration(null, 5, 0)).toThrow(RangeError);
+    expect(() =>
+      quoteForDuration({ kind: 'fixed_credits', by_duration_credits: { '5': 0 } }, 5, 0),
+    ).toThrow(RangeError);
+    expect(() =>
+      quoteForDuration({ kind: 'fixed_credits', by_duration_credits: { '5': -1 } }, 5, 0),
+    ).toThrow(RangeError);
   });
 });

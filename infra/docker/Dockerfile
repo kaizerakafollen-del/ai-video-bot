@@ -29,6 +29,9 @@ FROM ${NODE_IMAGE} AS runtime
 RUN apk add --no-cache openssl tini
 ENV NODE_ENV=production CHECKPOINT_DISABLE=1
 WORKDIR /app
+# Shared media directory (uploaded photos, generated videos). A named volume mounted here inherits
+# this ownership, so the non-root user can write to it.
+RUN mkdir -p /data/media && chown node:node /data/media
 USER node
 ENTRYPOINT ["/sbin/tini", "--"]
 
