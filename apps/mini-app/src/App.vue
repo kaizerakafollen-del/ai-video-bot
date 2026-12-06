@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import {
   ApiError,
   createApiClient,
@@ -77,6 +77,8 @@ const chosen = computed(() => (typeof selected.value === 'object' ? selected.val
 const options = computed(() => chosen.value ?? model.value);
 const price = computed(() => options.value?.prices[String(duration.value)]);
 const fromPrice = (t: Template) => Math.min(...Object.values(t.prices));
+/** Slugs whose preview image is missing: they keep the gradient tile. */
+const noPreview = reactive<Record<string, true>>({});
 const cover = (slug: string) => {
   let h = 0;
   for (const ch of slug) h = (h * 31 + ch.charCodeAt(0)) % 360;
@@ -327,6 +329,14 @@ onBeforeUnmount(() => {
             <li v-for="t in visible" :key="t.slug">
               <button type="button" class="tile" @click="choose(t)">
                 <span class="cover" :style="{ background: cover(t.slug) }">
+                  <img
+                    v-if="!noPreview[t.slug]"
+                    class="preview"
+                    :src="`/previews/${t.slug}.jpg`"
+                    alt=""
+                    loading="lazy"
+                    @error="noPreview[t.slug] = true"
+                  />
                   <span class="badge">от {{ fromPrice(t) }} кр.</span>
                 </span>
                 <span class="tile-title">{{ t.title }}</span>
@@ -526,8 +536,16 @@ button {
 .cover {
   position: relative;
   display: block;
-  height: 130px;
+  aspect-ratio: 4 / 3;
   border-radius: 16px;
+  overflow: hidden;
+}
+.preview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .cover.custom {
   background: var(--tg-theme-secondary-bg-color, rgba(128, 128, 128, 0.18));
