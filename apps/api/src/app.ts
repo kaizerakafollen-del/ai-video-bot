@@ -2,6 +2,7 @@ import type { AppConfig } from '@avp/config';
 import { resolveRequestId, type Logger } from '@avp/observability';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import { authPlugin, type AuthStore } from './modules/auth/index.js';
+import { paymentsPlugin, type PaymentsPluginOptions } from './modules/payments/index.js';
 import { healthPlugin, type ReadinessProbe } from './modules/health/index.js';
 import {
   telegramWebhookPlugin,
@@ -18,6 +19,8 @@ export interface TelegramModuleOptions {
   authStore: AuthStore;
   webhookEvents: WebhookEventStore;
   onUpdate: UpdateHandler;
+  /** Wallet routes (balance, packages, invoice). Omitted in tests that do not need them. */
+  payments?: Pick<PaymentsPluginOptions, 'payments' | 'wallet'>;
 }
 
 export interface BuildAppOptions {
@@ -77,6 +80,14 @@ export async function buildApp({
           events: telegram.webhookEvents,
           onUpdate: telegram.onUpdate,
         });
+        if (telegram.payments) {
+          await api.register(paymentsPlugin, {
+            botToken: telegram.botToken,
+            initDataMaxAgeSeconds: telegram.initDataMaxAgeSeconds,
+            authStore: telegram.authStore,
+            ...telegram.payments,
+          });
+        }
       }
     },
     { prefix: '/api' },

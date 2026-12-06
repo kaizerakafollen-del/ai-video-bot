@@ -3,6 +3,8 @@ export interface TelegramWebApp {
   initData: string;
   ready(): void;
   expand(): void;
+  /** Opens a Stars invoice; the callback receives 'paid' | 'cancelled' | 'failed' | 'pending'. */
+  openInvoice(url: string, callback?: (status: string) => void): void;
 }
 
 declare global {

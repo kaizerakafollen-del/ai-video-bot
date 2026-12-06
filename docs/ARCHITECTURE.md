@@ -219,3 +219,4 @@ Docker Compose (ADR-0005): `caddy` (единственный публичный,
 | [0008](adr/0008-system-account-hot-rows.md) | Предложено: без `cached_*` на SYSTEM-счетах (горячая строка) |
 | [0009](adr/0009-telegram-webhook-contract.md) | Предложено: контракт Telegram webhook (sync/async, идемпотентность) |
 | [0010](adr/0010-bot-api-client-without-grammy.md) | Клиент Bot API на `fetch` без grammY (отклонение от ADR-0001) |
+| [0011](adr/0011-stars-topup-flow.md) | Пополнение через Stars: счёт, pre-checkout, идемпотентное зачисление |

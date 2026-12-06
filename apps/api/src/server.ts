@@ -2,10 +2,13 @@ import { createBot, createFetchTelegramApi } from '@avp/bot';
 import { loadConfig } from '@avp/config';
 import { createPrismaClient, pingDatabase } from '@avp/db';
 import { createLogger } from '@avp/observability';
+import { createWalletService } from '@avp/wallet';
 import { Redis } from 'ioredis';
 import { buildApp } from './app.js';
 import { isConsentRequired } from './modules/auth/index.js';
 import { createPrismaAuthStore } from './modules/auth/prisma-store.js';
+import { createPaymentsService } from './modules/payments/index.js';
+import { createPrismaPaymentStore } from './modules/payments/prisma-store.js';
 import { createPrismaWebhookEventStore } from './modules/telegram/prisma-store.js';
 
 const config = loadConfig();
@@ -27,13 +30,21 @@ if (!config.TELEGRAM_WEBHOOK_SECRET) {
 }
 
 const authStore = createPrismaAuthStore(prisma);
+const wallet = createWalletService(prisma);
 
 // ADR-0009 / ADR-0010: the bot is a library mounted here; it needs the token to talk to Telegram.
-const bot = config.TELEGRAM_BOT_TOKEN
+const telegramApi = config.TELEGRAM_BOT_TOKEN
+  ? createFetchTelegramApi({ token: config.TELEGRAM_BOT_TOKEN })
+  : undefined;
+const payments = telegramApi
+  ? createPaymentsService({ store: createPrismaPaymentStore(prisma), api: telegramApi, logger })
+  : undefined;
+const bot = telegramApi
   ? createBot({
-      api: createFetchTelegramApi({ token: config.TELEGRAM_BOT_TOKEN }),
+      api: telegramApi,
       miniAppUrl: config.PUBLIC_BASE_URL,
       logger,
+      ...(payments ? { payments } : {}),
       registerUser: async (user) => {
         const registered = await authStore.registerTelegramUser(user);
         return {
@@ -53,6 +64,7 @@ const app = await buildApp({
     webhookSecret: config.TELEGRAM_WEBHOOK_SECRET,
     authStore,
     webhookEvents: createPrismaWebhookEventStore(prisma),
+    ...(payments ? { payments: { payments, wallet } } : {}),
     onUpdate: async (update) => {
       if (bot) {
         await bot.handleUpdate(update);

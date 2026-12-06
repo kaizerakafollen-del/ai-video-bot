@@ -20,6 +20,39 @@ export interface RegistrationResult {
 export interface BotLogger {
   debug(obj: object, msg: string): void;
   warn(obj: object, msg: string): void;
+  error(obj: object, msg: string): void;
+}
+
+export interface PreCheckoutQuery {
+  id: string;
+  fromId: number;
+  currency: string;
+  totalAmount: number;
+  payload: string;
+}
+
+export type PreCheckoutDecision = { ok: true } | { ok: false; error: string };
+
+export interface SuccessfulPayment {
+  fromId: number;
+  chatId: number;
+  currency: string;
+  totalAmount: number;
+  payload: string;
+  chargeId: string;
+  providerChargeId?: string;
+}
+
+export type PaymentOutcome =
+  | { status: 'credited'; credits: string; balance: string }
+  | { status: 'duplicate' }
+  | { status: 'rejected' };
+
+/** Payment rules live in apps/api; the bot only relays Telegram's two payment updates. */
+export interface BotPayments {
+  /** Must answer within ~10 s (Telegram's limit), so it may only do fast database work. */
+  preCheckout(query: PreCheckoutQuery): Promise<PreCheckoutDecision>;
+  successfulPayment(payment: SuccessfulPayment): Promise<PaymentOutcome>;
 }
 
 export interface BotDeps {
@@ -28,6 +61,8 @@ export interface BotDeps {
   registerUser(user: BotUser): Promise<RegistrationResult>;
   /** Public HTTPS URL of the Mini App. Without it replies carry no "open app" button. */
   miniAppUrl?: string | undefined;
+  /** Without it payment updates are ignored (and pre-checkout queries are declined). */
+  payments?: BotPayments;
   logger?: BotLogger;
 }
 
@@ -81,6 +116,44 @@ function parseMessage(update: IncomingUpdate): IncomingMessage | undefined {
   };
 }
 
+function parsePreCheckout(update: IncomingUpdate): PreCheckoutQuery | undefined {
+  const q = update.pre_checkout_query;
+  if (!isRecord(q) || !isRecord(q.from)) return undefined;
+  if (typeof q.id !== 'string' || typeof q.currency !== 'string') return undefined;
+  if (typeof q.total_amount !== 'number' || typeof q.invoice_payload !== 'string') return undefined;
+  if (typeof q.from.id !== 'number' || !Number.isSafeInteger(q.from.id)) return undefined;
+  return {
+    id: q.id,
+    fromId: q.from.id,
+    currency: q.currency,
+    totalAmount: q.total_amount,
+    payload: q.invoice_payload,
+  };
+}
+
+function parseSuccessfulPayment(update: IncomingUpdate): SuccessfulPayment | undefined {
+  const m = update.message;
+  if (!isRecord(m) || !isRecord(m.chat) || !isRecord(m.from) || !isRecord(m.successful_payment)) {
+    return undefined;
+  }
+  const p = m.successful_payment;
+  if (typeof m.chat.id !== 'number' || typeof m.from.id !== 'number') return undefined;
+  if (typeof p.currency !== 'string' || typeof p.total_amount !== 'number') return undefined;
+  if (typeof p.invoice_payload !== 'string') return undefined;
+  const chargeId = str(p.telegram_payment_charge_id);
+  if (!chargeId) return undefined;
+  const providerChargeId = str(p.provider_payment_charge_id);
+  return {
+    fromId: m.from.id,
+    chatId: m.chat.id,
+    currency: p.currency,
+    totalAmount: p.total_amount,
+    payload: p.invoice_payload,
+    chargeId,
+    ...(providerChargeId ? { providerChargeId } : {}),
+  };
+}
+
 /** `/start`, `/start payload`, `/start@botname` → "start". Other text → undefined. */
 function parseCommand(text: string): string | undefined {
   return /^\/([a-zA-Z0-9_]{1,32})(?:@[a-zA-Z0-9_]+)?(?:\s|$)/.exec(text)?.[1]?.toLowerCase();
@@ -128,8 +201,56 @@ export function createBot(deps: BotDeps): Bot {
     await reply(chatId, text, true);
   }
 
+  async function onPreCheckout(query: PreCheckoutQuery): Promise<void> {
+    let decision: PreCheckoutDecision = { ok: false, error: TEXTS.paymentFailedTemporarily };
+    if (deps.payments) {
+      try {
+        decision = await deps.payments.preCheckout(query);
+      } catch (err) {
+        logger?.error({ err }, 'pre_checkout_query handler failed');
+      }
+    }
+    // Telegram needs an answer either way; a failed handler fails closed (no payment).
+    await api.answerPreCheckoutQuery(query.id, decision);
+  }
+
+  async function onSuccessfulPayment(payment: SuccessfulPayment): Promise<void> {
+    if (!deps.payments) {
+      logger?.error(
+        { chargeId: payment.chargeId },
+        'successful_payment received but payments are not configured',
+      );
+      return;
+    }
+    let outcome: PaymentOutcome;
+    try {
+      outcome = await deps.payments.successfulPayment(payment);
+    } catch (err) {
+      // Money was taken: tell the user, then rethrow so the webhook records the update as FAILED.
+      await api
+        .sendMessage(payment.chatId, TEXTS.paymentDelayed(payment.chargeId))
+        .catch(() => undefined);
+      throw err;
+    }
+    if (outcome.status === 'credited') {
+      await reply(payment.chatId, TEXTS.paymentCredited(outcome.credits, outcome.balance));
+    } else if (outcome.status === 'rejected') {
+      await reply(payment.chatId, TEXTS.paymentRejected(payment.chargeId));
+    }
+  }
+
   return {
     async handleUpdate(update) {
+      const preCheckout = parsePreCheckout(update);
+      if (preCheckout) {
+        await onPreCheckout(preCheckout);
+        return;
+      }
+      const payment = parseSuccessfulPayment(update);
+      if (payment) {
+        await onSuccessfulPayment(payment);
+        return;
+      }
       const message = parseMessage(update);
       if (!message) {
         logger?.debug(

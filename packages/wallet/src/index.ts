@@ -1,6 +1,6 @@
 /**
  * Ledger vocabulary shared by api/worker (docs/WALLET_SPECIFICATION.md).
- * Posting logic (reserve/capture/release, Stars top-up) is implemented in Phase 4.
+ * Stars top-up is implemented (Phase 4); reserve/capture/release arrive with generations (Phase 5).
  */
 
 export const SYSTEM_ACCOUNT_CODES = [
@@ -14,10 +14,7 @@ export type SystemAccountCode = (typeof SYSTEM_ACCOUNT_CODES)[number];
 export type WalletBucket = 'AVAILABLE' | 'RESERVED';
 export type EntryDirection = 'DEBIT' | 'CREDIT';
 
-/** Idempotency keys for wallet_transactions (unique in DB). */
-export const ledgerKeys = {
-  topup: (telegramPaymentChargeId: string) => `topup:${telegramPaymentChargeId}`,
-  hold: (generationId: string) => `hold:${generationId}`,
-  capture: (generationId: string) => `capture:${generationId}`,
-  release: (generationId: string) => `release:${generationId}`,
-};
+export * from './errors.js';
+export * from './keys.js';
+export * from './service.js';
+export { postTopup, type PostingResult, type Tx, type TopupParams } from './topup.js';

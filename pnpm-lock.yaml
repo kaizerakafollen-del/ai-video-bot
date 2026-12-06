@@ -223,6 +223,9 @@ importers:
       '@avp/telegram':
         specifier: workspace:*
         version: link:../../packages/telegram
+      '@avp/wallet':
+        specifier: workspace:*
+        version: link:../../packages/wallet
       fastify:
         specifier: ^5.12.8
         version: 5.12.8
@@ -321,7 +324,11 @@ importers:
 
   packages/telegram: {}
 
-  packages/wallet: {}
+  packages/wallet:
+    dependencies:
+      '@avp/db':
+        specifier: workspace:*
+        version: link:../db
 
 packages:
 

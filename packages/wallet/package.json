@@ -2,7 +2,7 @@
   "name": "@avp/wallet",
   "version": "0.0.0",
   "private": true,
-  "description": "Ledger posting rules (Phase 4)",
+  "description": "Ledger posting rules and WalletService (Stars top-up; hold/capture/release arrive with generations)",
   "type": "module",
   "exports": {
     ".": {
@@ -17,5 +17,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@avp/db": "workspace:*"
   }
 }

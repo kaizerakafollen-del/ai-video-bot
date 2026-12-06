@@ -4,9 +4,11 @@ import {
   consentRequestSchema,
   type SessionResponse,
 } from '@avp/contracts';
-import { InitDataError, validateInitData, type TelegramWebAppUser } from '@avp/telegram';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import { authenticateTma } from './tma.js';
 import type { AuthStore, ConsentRecord } from './store.js';
+
+export { authenticateTma } from './tma.js';
 
 export type { AuthStore, ConsentRecord, RegisteredUser } from './store.js';
 
@@ -17,8 +19,6 @@ export interface AuthPluginOptions {
   /** Maximum age of `auth_date` (seconds). Default comes from @avp/telegram (24 h). */
   initDataMaxAgeSeconds?: number;
 }
-
-const SCHEME = /^tma\s+(.+)$/i;
 
 function consentIsCurrent(consent: ConsentRecord | null): boolean {
   return (
@@ -41,25 +41,8 @@ export async function isConsentRequired(store: AuthStore, userId: string): Promi
 export const authPlugin: FastifyPluginAsync<AuthPluginOptions> = async (app, opts) => {
   const { botToken, store } = opts;
 
-  /** Returns the verified Telegram user, or sends 401 and returns undefined. */
-  function authenticate(req: FastifyRequest, reply: FastifyReply): TelegramWebAppUser | undefined {
-    const initData = SCHEME.exec(req.headers.authorization ?? '')?.[1];
-    if (initData && botToken) {
-      try {
-        const options =
-          opts.initDataMaxAgeSeconds === undefined
-            ? {}
-            : { maxAgeSeconds: opts.initDataMaxAgeSeconds };
-        return validateInitData(initData, botToken, options).user;
-      } catch (err) {
-        if (!(err instanceof InitDataError)) throw err;
-        // The reason is logged for operators, never returned to the client.
-        req.log.warn({ code: err.code }, 'initData rejected');
-      }
-    }
-    void reply.code(401).send({ error: 'unauthorized', requestId: req.id });
-    return undefined;
-  }
+  const authenticate = (req: FastifyRequest, reply: FastifyReply) =>
+    authenticateTma(req, reply, opts);
 
   const notConfigured = (req: FastifyRequest, reply: FastifyReply) =>
     reply.code(503).send({ error: 'not_configured', requestId: req.id });

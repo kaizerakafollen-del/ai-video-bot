@@ -46,7 +46,7 @@ try {
   await api.setWebhook({
     url: `${origin}/api/telegram/webhook`,
     secretToken: secret,
-    allowedUpdates: ['message'],
+    allowedUpdates: ['message', 'pre_checkout_query'],
   });
   await api.setMyCommands([...COMMANDS]);
   await api.setChatMenuButton({
