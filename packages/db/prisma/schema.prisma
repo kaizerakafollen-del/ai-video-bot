@@ -283,7 +283,7 @@ model WalletTransaction {
   status         WalletTransactionStatus @default(POSTED)
   referenceType  String?                 @map("reference_type") @db.VarChar(64)
   referenceId    String?                 @map("reference_id") @db.Uuid
-  idempotencyKey String                  @unique @map("idempotency_key") @db.VarChar(200)
+  idempotencyKey String                  @unique @map("idempotency_key") @db.VarChar(300)
   description    String?                 @db.VarChar(500)
   createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -384,7 +384,7 @@ model PaymentOrder {
 model PaymentEvent {
   id             String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   source         PaymentEventSource    @default(TELEGRAM)
-  eventId        String                @map("event_id") @db.VarChar(128)
+  eventId        String                @map("event_id") @db.VarChar(256)
   eventType      String                @map("event_type") @db.VarChar(64)
   paymentOrderId String?               @map("payment_order_id") @db.Uuid
   payloadHash    String                @map("payload_hash") @db.Char(64)

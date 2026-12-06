@@ -135,3 +135,18 @@ Ledger append-only: даже `TRUNCATE wallet_entries` запрещён триг
 3. Если кредиты не пришли: `docker compose logs api --tail 100` и таблица `payment_events` (`status`, `error`).
 4. Дважды оплатить один и тот же счёт нельзя: повторная попытка отклоняется на `pre_checkout_query`.
 
+
+### Платёж получен, а кредиты не пришли
+
+Пользователь видит сообщение «зачисление задерживается» с ID платежа. Telegram повторно такой платёж не пришлёт, поэтому зачисление делается вручную тем же кодом, что и в webhook (повторный запуск ничего не удваивает):
+
+```bash
+# 1. найти заказ пользователя, у которого прошла проверка платежа
+docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select id, status, xtr_amount, created_at from payment_orders order by created_at desc limit 5;"'
+
+# 2. зачислить (ID платежа берётся из сообщения бота)
+set -a; source .env; set +a
+pnpm --filter @avp/api run payments:recover -- --order <id заказа> --charge-id <ID платежа>
+```
+
+Ожидаемый результат: `{"status":"credited",…}`; `duplicate` значит, что платёж уже зачислен.
