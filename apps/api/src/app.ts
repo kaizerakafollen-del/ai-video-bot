@@ -2,6 +2,7 @@ import type { AppConfig } from '@avp/config';
 import { resolveRequestId, type Logger } from '@avp/observability';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import { authPlugin, type AuthStore } from './modules/auth/index.js';
+import { generationsPlugin, type GenerationsPluginOptions } from './modules/generations/index.js';
 import { paymentsPlugin, type PaymentsPluginOptions } from './modules/payments/index.js';
 import { healthPlugin, type ReadinessProbe } from './modules/health/index.js';
 import {
