@@ -166,8 +166,8 @@ async function main() {
   });
 
   // ── Effects: ready-made templates (Kling Effects). The user only picks a template and a photo. ──
-  // Price: provider cost + overhead + failure reserve, then a 50% margin on the net Star value
-  // (docs/PRICING_ENGINE.md §3): 85 credits for 5 s, 165 for 10 s. Change targetMarginBp to change it.
+  // Price set by the owner: about 390 RUB for 5 s = 215 credits (1 credit = 1 Star, about 1.82 RUB
+  // when a user buys Stars), 430 for 10 s. The provider cost is recorded next to it for reporting.
   const mockEffects = await prisma.aiModel.upsert({
     where: { modelId: 'mock-effects-v1' },
     update: {},
@@ -197,14 +197,17 @@ async function main() {
   });
   const mockEffectsPricing = await prisma.modelPricingVersion.upsert({
     where: { modelId_version: { modelId: mockEffects.id, version: 1 } },
-    update: {},
+    // A mock price may be corrected in place (no real money, history does not matter).
+    update: {
+      pricingFormula: { kind: 'fixed_credits', by_duration_credits: { '5': 215, '10': 430 } },
+    },
     create: {
       modelId: mockEffects.id,
       version: 1,
       validFrom: new Date('2026-12-06T00:00:00Z'),
       active: true,
       targetMarginBp: 0,
-      pricingFormula: { kind: 'fixed_credits', by_duration_credits: { '5': 85, '10': 165 } },
+      pricingFormula: { kind: 'fixed_credits', by_duration_credits: { '5': 215, '10': 430 } },
       providerPriceSnapshot: { source: 'mock', note: 'same prices as the real effects model' },
     },
   });
@@ -246,25 +249,23 @@ async function main() {
       },
     },
   });
+  const klingEffectsPricing = {
+    kind: 'fixed_credits',
+    by_duration_credits: { '5': 215, '10': 430 },
+    // Provider cost (fal, $0.098 per second): recorded for reporting, not used for the price.
+    by_duration_usd_micros: { '5': 490000, '10': 980000 },
+  };
   await prisma.modelPricingVersion.upsert({
     where: { modelId_version: { modelId: klingEffects.id, version: 1 } },
-    update: {},
+    // Still inactive and never used for a real generation: safe to correct in place.
+    update: { pricingFormula: klingEffectsPricing, targetMarginBp: 0 },
     create: {
       modelId: klingEffects.id,
       version: 1,
       validFrom: new Date('2026-12-06T00:00:00Z'),
       active: false,
-      targetMarginBp: 5000,
-      pricingFormula: {
-        kind: 'fixed_table',
-        by_duration_usd_micros: { '5': 490000, '10': 980000 },
-        overhead_usd_micros: 25000,
-        failure_reserve_bp: 500,
-        star_usd_micros: 13000,
-        credits_per_xtr: 1,
-        min_price_credits: 10,
-        rounding_step_credits: 5,
-      },
+      targetMarginBp: 0,
+      pricingFormula: klingEffectsPricing,
       providerPriceSnapshot: {
         source_url: 'https://fal.ai/models/fal-ai/kling-video/v1.6/pro/effects/llms.txt',
         checked_at: '2026-11-26',

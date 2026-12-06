@@ -49,6 +49,15 @@ describe('quoteForDuration', () => {
     expect(quoteForDuration(fixed, 10, 0).credits).toBe(200n);
   });
 
+  it('fixed_credits: records the provider cost when the formula has one', () => {
+    const withCost = { ...fixed, by_duration_usd_micros: { '5': 490000, '10': 980000 } };
+    expect(quoteForDuration(withCost, 5, 0)).toEqual({
+      credits: 100n,
+      providerCostUsdMicros: 490000n,
+    });
+    expect(quoteForDuration(withCost, 10, 0).providerCostUsdMicros).toBe(980000n);
+  });
+
   it('fixed_table: goes through the margin formula', () => {
     const table = {
       kind: 'fixed_table',

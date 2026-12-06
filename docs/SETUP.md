@@ -166,7 +166,7 @@ pnpm --filter @avp/api run payments:recover -- --order <id заказа> --charg
 ### Каталог шаблонов (Phase 6)
 
 1. После `git pull`: `pnpm db:migrate:deploy` (новая таблица `video_templates`) и **заново** `pnpm --filter @avp/db run seed` (20 шаблонов и модель `mock-effects-v1`), затем `docker compose up -d --build`.
-2. В Mini App появится каталог с категориями. Выберите шаблон, загрузите фото: цена 85 кредитов за 5 с, 165 за 10 с. Пока работает mock, результат — тестовый ролик.
-3. Выключить шаблон: `update video_templates set enabled = false where slug = '...';`. Изменить наценку: поле `target_margin_bp` активной версии цены модели `kling-effects-v1.6-pro` (применится при включении реальной модели).
+2. В Mini App появится каталог с категориями. Выберите шаблон, загрузите фото: цена 215 кредитов (около 390 ₽) за 5 с, 430 за 10 с. Пока работает mock, результат — тестовый ролик.
+3. Выключить шаблон: `update video_templates set enabled = false where slug = '...';`. Изменить цену: `pricing_formula` (`by_duration_credits`) активной версии цены модели `mock-effects-v1`; для реальной `kling-effects-v1.6-pro` — той же формулы неактивной версии (применится при включении).
 4. Реальные платные вызовы выключены: модель `kling-effects-v1.6-pro` в статусе `DRAFT`, адаптера fal ещё нет (ADR-0013).
 
