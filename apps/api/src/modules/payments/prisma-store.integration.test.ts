@@ -147,7 +147,7 @@ describe('Stars payment flow (Postgres)', () => {
   it('credits a payment whose charge id is as long as the real Telegram ones (~130 chars)', async () => {
     const { userId, telegramId } = await newUser();
     const order = await newInvoice(userId);
-    const chargeId = `stxxn${randomUUID().replaceAll('-', '')}-${'A'.repeat(90)}`;
+    const chargeId = `stxxn${randomUUID().replaceAll('-', '')}-${'A'.repeat(100)}`;
     expect(chargeId.length).toBeGreaterThan(128);
     const outcome = await payments.successfulPayment(paymentOf(order, telegramId, { chargeId }));
     expect(outcome.status).toBe('credited');
