@@ -12,6 +12,8 @@ export interface TopupPackageView {
   xtrAmount: number;
   /** Credits received, bonus included. */
   credits: number;
+  /** The part of `credits` that is the volume bonus (0 when there is none). */
+  bonusCredits: number;
 }
 
 export interface InvoiceResponse {

@@ -17,7 +17,9 @@ export interface TopupPackage {
   code: string;
   name: string;
   xtrAmount: number;
+  /** Credits received, bonus included. */
   credits: number;
+  bonusCredits: number;
 }
 
 export interface VideoModel {
@@ -31,6 +33,7 @@ export interface VideoModel {
 
 export interface Template {
   slug: string;
+  trending: boolean;
   title: string;
   description?: string;
   category: string;
@@ -39,12 +42,20 @@ export interface Template {
   prices: Record<string, number>;
 }
 
+/** "Мой референс": a saved photo; `assetId` is what a new generation takes as its photo. */
+export interface Reference {
+  id: string;
+  assetId: string;
+  createdAt: string;
+}
+
 export interface Generation {
   id: string;
   status: 'PROCESSING' | 'DONE' | 'FAILED';
   priceCredits: number;
   durationSeconds: number;
   createdAt: string;
+  templateSlug?: string;
   errorCode?: string;
 }
 
@@ -82,6 +93,12 @@ export interface ApiClient {
   createGeneration(input: CreateGenerationInput): Promise<Generation>;
   getGeneration(id: string): Promise<Generation>;
   listGenerations(): Promise<Generation[]>;
+  listReferences(): Promise<Reference[]>;
+  /** Saves an uploaded photo (its asset id) as a reference. */
+  addReference(assetId: string): Promise<Reference>;
+  removeReference(id: string): Promise<void>;
+  /** The saved photo for a thumbnail. */
+  getReferenceImage(id: string): Promise<Blob>;
 }
 
 export function createApiClient(
@@ -89,7 +106,7 @@ export function createApiClient(
   doFetch: typeof fetch = fetch.bind(globalThis),
 ): ApiClient {
   async function request(
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'DELETE',
     path: string,
     body?: unknown,
     raw?: Blob,
@@ -157,6 +174,28 @@ export function createApiClient(
     },
     async listGenerations() {
       return (await request('GET', '/api/generations')) as Generation[];
+    },
+    async listReferences() {
+      return (await request('GET', '/api/references')) as Reference[];
+    },
+    async addReference(assetId) {
+      return (await post('/api/references', { assetId })) as Reference;
+    },
+    async removeReference(id) {
+      await request('DELETE', `/api/references/${encodeURIComponent(id)}`);
+    },
+    async getReferenceImage(id) {
+      let res: Response;
+      try {
+        res = await doFetch(`/api/references/${encodeURIComponent(id)}/image`, {
+          method: 'GET',
+          headers: { authorization: `tma ${initData}` },
+        });
+      } catch {
+        throw new ApiError(0, 'network');
+      }
+      if (!res.ok) throw new ApiError(res.status, 'unknown');
+      return res.blob();
     },
     async createInvoice(packageCode) {
       const body = (await post('/api/payments/invoice', { packageCode })) as { invoiceUrl: string };

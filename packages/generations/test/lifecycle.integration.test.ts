@@ -321,6 +321,7 @@ describe('templates', () => {
     const dance = templates.find((t) => t.slug === 'bouncy_dance');
     expect(dance).toMatchObject({
       category: 'dance',
+      trending: true,
       durations: [5, 10],
       prices: { '5': 215, '10': 430 },
     });
@@ -423,6 +424,88 @@ describe('templates', () => {
         ),
       ),
     ).toBe('INVALID_DURATION');
+  });
+});
+
+describe('saved references (Мой референс)', () => {
+  it('saves up to 3 photos, keeps them without a retention date, rejects the 4th', async () => {
+    const h = harness();
+    const { userId } = await newUser(0n);
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const ref = await h.service.addReference(userId, await upload(h, userId));
+      ids.push(ref.id);
+      const asset = await prisma.asset.findUniqueOrThrow({ where: { id: ref.assetId } });
+      expect(asset.retentionUntil).toBeNull();
+    }
+    await expect(h.service.addReference(userId, await upload(h, userId))).rejects.toMatchObject({
+      code: 'REFERENCE_LIMIT',
+    });
+    expect((await h.service.listReferences(userId)).map((r) => r.id)).toEqual(ids);
+  });
+
+  it('adding the same photo twice returns the same reference', async () => {
+    const h = harness();
+    const { userId } = await newUser(0n);
+    const assetId = await upload(h, userId);
+    const first = await h.service.addReference(userId, assetId);
+    const again = await h.service.addReference(userId, assetId);
+    expect(again.id).toBe(first.id);
+    expect(await h.service.listReferences(userId)).toHaveLength(1);
+  });
+
+  it("does not accept another user's photo and does not show it", async () => {
+    const h = harness();
+    const owner = await newUser(0n);
+    const other = await newUser(0n);
+    const assetId = await upload(h, owner.userId);
+    await expect(h.service.addReference(other.userId, assetId)).rejects.toMatchObject({
+      code: 'ASSET_NOT_FOUND',
+    });
+    const ref = await h.service.addReference(owner.userId, assetId);
+    await expect(h.service.getReferenceImage(other.userId, ref.id)).rejects.toMatchObject({
+      code: 'REFERENCE_NOT_FOUND',
+    });
+    await expect(h.service.removeReference(other.userId, ref.id)).rejects.toMatchObject({
+      code: 'REFERENCE_NOT_FOUND',
+    });
+    expect(await h.service.listReferences(other.userId)).toEqual([]);
+  });
+
+  it('returns the saved photo bytes and its type', async () => {
+    const h = harness();
+    const { userId } = await newUser(0n);
+    const ref = await h.service.addReference(userId, await upload(h, userId));
+    const image = await h.service.getReferenceImage(userId, ref.id);
+    expect(image.mimeType).toBe('image/png');
+    expect(image.bytes.byteLength).toBe(PNG_BYTES.byteLength);
+  });
+
+  it('a saved photo is used as the input of a video', async () => {
+    const h = harness();
+    const { userId } = await newUser(300n);
+    const ref = await h.service.addReference(userId, await upload(h, userId));
+    const g = await createOne(h, userId, { assetId: ref.assetId });
+    expect(g.status).toBe('PROCESSING');
+  });
+
+  it('removing an unused reference deletes the photo; a used one keeps the 30-day rule', async () => {
+    const h = harness();
+    const { userId } = await newUser(300n);
+    const unused = await h.service.addReference(userId, await upload(h, userId));
+    const unusedAsset = await prisma.asset.findUniqueOrThrow({ where: { id: unused.assetId } });
+    await h.service.removeReference(userId, unused.id);
+    const gone = await prisma.asset.findUniqueOrThrow({ where: { id: unused.assetId } });
+    expect(gone.status).toBe('DELETED');
+    await expect(storage.get(unusedAsset.storageKey)).rejects.toThrow();
+
+    const used = await h.service.addReference(userId, await upload(h, userId));
+    await createOne(h, userId, { assetId: used.assetId });
+    await h.service.removeReference(userId, used.id);
+    const kept = await prisma.asset.findUniqueOrThrow({ where: { id: used.assetId } });
+    expect(kept.status).toBe('VALIDATED');
+    expect(kept.retentionUntil).not.toBeNull();
+    expect(await h.service.listReferences(userId)).toEqual([]);
   });
 });
 

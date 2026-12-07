@@ -12,11 +12,17 @@ if (!databaseUrl) throw new Error('DATABASE_URL is not set');
 
 const prisma = createPrismaClient({ connectionString: databaseUrl, max: 2 });
 
+/**
+ * Top-up packs: 1 Star = 1 credit plus a volume bonus. A video costs 215 credits, so the old
+ * 100-Star pack bought nothing; the old codes are switched off below (their orders stay as they are).
+ */
 const PACKAGES = [
-  { code: 'starter', name: 'Starter', xtrAmount: 100n, creditsAmount: 100n },
-  { code: 'basic', name: 'Basic', xtrAmount: 250n, creditsAmount: 250n },
-  { code: 'pro', name: 'Pro', xtrAmount: 1000n, creditsAmount: 1000n },
+  { code: 'p250', name: 'Старт', xtrAmount: 250n, creditsAmount: 250n },
+  { code: 'p500', name: 'Базовый', xtrAmount: 500n, creditsAmount: 500n, bonusCredits: 25n },
+  { code: 'p1000', name: 'Профи', xtrAmount: 1000n, creditsAmount: 1000n, bonusCredits: 100n },
+  { code: 'p2500', name: 'Макс', xtrAmount: 2500n, creditsAmount: 2500n, bonusCredits: 375n },
 ];
+const LEGACY_PACKAGE_CODES = ['starter', 'basic', 'pro'];
 
 async function main() {
   for (const p of PACKAGES) {
@@ -26,6 +32,10 @@ async function main() {
       create: { ...p, version: 1 },
     });
   }
+  await prisma.topupPackage.updateMany({
+    where: { code: { in: LEGACY_PACKAGE_CODES }, enabled: true },
+    data: { enabled: false },
+  });
 
   await prisma.provider.upsert({
     where: { vendorName_gatewayName: { vendorName: 'mock', gatewayName: 'mock' } },
@@ -277,6 +287,7 @@ async function main() {
 
   // Slug = effect_scene of the provider. Titles describe the effect by its name: previews and
   // exact wording get refined after the first real test runs.
+  const TRENDING = new Set(['bouncy_dance', 'running_man', 'dollar_rain_pro', 'vampire_transform']);
   const TEMPLATES: { slug: string; title: string; description: string; category: string }[] = [
     {
       slug: 'bouncy_dance',
@@ -402,9 +413,10 @@ async function main() {
   for (const [index, t] of TEMPLATES.entries()) {
     await prisma.videoTemplate.upsert({
       where: { slug: t.slug },
-      update: {},
+      update: { trending: TRENDING.has(t.slug) },
       create: {
         slug: t.slug,
+        trending: TRENDING.has(t.slug),
         titleRu: t.title,
         descriptionRu: t.description,
         category: t.category,

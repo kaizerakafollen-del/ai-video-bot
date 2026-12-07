@@ -222,3 +222,4 @@ Docker Compose (ADR-0005): `caddy` (единственный публичный,
 | [0011](adr/0011-stars-topup-flow.md) | Пополнение через Stars: счёт, pre-checkout, идемпотентное зачисление |
 | [0012](adr/0012-generation-lifecycle.md) | Жизненный цикл генерации: hold → provider → capture/release, mock-провайдер, локальное хранилище |
 | [0013](adr/0013-template-catalogue.md) | Каталог шаблонов на эффектах Kling: цена от модели `effects`, создание по `templateSlug` |
+| [0014](adr/0014-storefront-references-packs.md) | Витрина Mini App, «Мой референс» (до 3 фото), пакеты 250/500/1000/2500 |

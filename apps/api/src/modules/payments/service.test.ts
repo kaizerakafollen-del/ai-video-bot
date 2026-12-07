@@ -14,6 +14,7 @@ const PKG: PackageRow = {
   name: 'Starter',
   xtrAmount: 100n,
   credits: 110n,
+  bonusCredits: 10n,
 };
 
 function setup() {
@@ -82,7 +83,7 @@ describe('payments service', () => {
   it('lists packages with bonus included', async () => {
     const { service } = setup();
     expect(await service.listPackages()).toEqual([
-      { code: 'starter', name: 'Starter', xtrAmount: 100, credits: 110 },
+      { code: 'starter', name: 'Starter', xtrAmount: 100, credits: 110, bonusCredits: 10 },
     ]);
   });
 

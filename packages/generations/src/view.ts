@@ -9,6 +9,8 @@ export interface GenerationView {
   priceCredits: number;
   durationSeconds: number;
   createdAt: string;
+  /** The catalogue template the video was made from (none for a free-form video). */
+  templateSlug?: string;
   /** Machine-readable reason for FAILED (never provider internals). */
   errorCode?: string;
 }
@@ -24,6 +26,7 @@ export interface ModelView {
 
 export interface TemplateView {
   slug: string;
+  trending: boolean;
   title: string;
   description?: string;
   category: string;
@@ -47,4 +50,10 @@ export function publicStatus(status: GenerationStatus): PublicStatus {
     return 'PROCESSING';
   }
   return 'FAILED';
+}
+
+export interface ReferenceView {
+  id: string;
+  assetId: string;
+  createdAt: string;
 }

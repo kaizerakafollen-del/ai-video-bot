@@ -130,6 +130,31 @@ describe('api client', () => {
     const calls = f.mock.calls as [string, RequestInit][];
     expect(calls[0]![0]).toBe('/api/templates');
     expect(calls[0]![1].method).toBe('GET');
-    expect(JSON.parse(calls[1]![1].body as string).templateSlug).toBe('bouncy_dance');
+    expect(JSON.parse(String(calls[1]?.[1].body)).templateSlug).toBe('bouncy_dance');
+  });
+
+  it('references: list, add, remove and the image use the right routes', async () => {
+    const f = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/image')) return new Response(new Blob(['x'], { type: 'image/png' }));
+      if (init?.method === 'DELETE') return new Response(null, { status: 204 });
+      if (init?.method === 'POST') return json({ id: 'r1', assetId: 'a1', createdAt: 'd' }, 201);
+      return json([{ id: 'r1', assetId: 'a1', createdAt: 'd' }]);
+    });
+    const api = createApiClient('init', f as unknown as typeof fetch);
+    expect(await api.listReferences()).toHaveLength(1);
+    expect(await api.addReference('a1')).toMatchObject({ id: 'r1' });
+    await api.removeReference('r1');
+    expect((await api.getReferenceImage('r1')).size).toBe(1);
+    const calls = f.mock.calls as [string, RequestInit][];
+    expect(calls.map((c) => `${c[1].method} ${c[0]}`)).toEqual([
+      'GET /api/references',
+      'POST /api/references',
+      'DELETE /api/references/r1',
+      'GET /api/references/r1/image',
+    ]);
+    expect(JSON.parse(String(calls[1]?.[1].body))).toEqual({ assetId: 'a1' });
+    for (const call of calls) {
+      expect((call[1].headers as Record<string, string>).authorization).toBe('tma init');
+    }
   });
 });

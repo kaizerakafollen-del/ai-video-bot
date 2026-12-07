@@ -30,6 +30,8 @@ export type TemplateCategory = 'dance' | 'meme' | 'transform' | 'adventure';
 
 export interface TemplateView {
   slug: string;
+  /** Shown in the "Тренды" row of the home screen. */
+  trending: boolean;
   title: string;
   description?: string;
   category: string;
@@ -44,9 +46,25 @@ export interface GenerationView {
   priceCredits: number;
   durationSeconds: number;
   createdAt: string;
+  templateSlug?: string;
   errorCode?: string;
 }
 
 export interface UploadResponse {
   assetId: string;
+}
+
+/** "Мой референс": a saved photo the user can reuse as the input of a video (up to 3 per user). */
+export const MAX_REFERENCES = 3;
+
+export const addReferenceRequestSchema = z.object({ assetId: z.uuid() });
+export type AddReferenceRequest = z.infer<typeof addReferenceRequestSchema>;
+
+export const referenceIdParamsSchema = z.object({ id: z.uuid() });
+
+export interface ReferenceView {
+  id: string;
+  /** Pass this as `assetId` of a new generation to use the saved photo. */
+  assetId: string;
+  createdAt: string;
 }

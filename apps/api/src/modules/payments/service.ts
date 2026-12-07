@@ -50,6 +50,7 @@ export function createPaymentsService(deps: PaymentsServiceDeps): PaymentsServic
         name: p.name,
         xtrAmount: Number(p.xtrAmount),
         credits: Number(p.credits),
+        bonusCredits: Number(p.bonusCredits),
       }));
     },
 

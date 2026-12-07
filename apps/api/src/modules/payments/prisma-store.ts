@@ -15,6 +15,7 @@ const toPackage = (p: {
   name: p.name,
   xtrAmount: p.xtrAmount,
   credits: p.creditsAmount + p.bonusCredits,
+  bonusCredits: p.bonusCredits,
 });
 
 export function createPrismaPaymentStore(prisma: PrismaClient): PaymentStore {
