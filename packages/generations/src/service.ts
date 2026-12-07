@@ -11,12 +11,15 @@ import {
   publicStatus,
   type GenerationView,
   type ModelView,
+  type ReferenceView,
   type TemplateView,
 } from './view.js';
 
 export const MAX_PROMPT_LENGTH = 2500;
 /** Documented retention (COMPLIANCE_CHECKLIST): source photos 30 days, videos 90 days. */
 export const UPLOAD_RETENTION_DAYS = 30;
+/** "Мой референс": saved photos per user. */
+export const MAX_REFERENCES = 3;
 export const GENERATION_DEADLINE_MS = 30 * 60_000;
 const QUOTE_TTL_MS = 15 * 60_000;
 const DAY_MS = 24 * 3_600_000;
@@ -64,6 +67,16 @@ export interface GenerationsService {
   ): Promise<GenerationView>;
   get(userId: string, generationId: string): Promise<GenerationView>;
   list(userId: string, limit?: number): Promise<GenerationView[]>;
+  listReferences(userId: string): Promise<ReferenceView[]>;
+  /** Saves an uploaded photo as a reference (idempotent for the same photo, at most 3 per user). */
+  addReference(userId: string, assetId: string): Promise<ReferenceView>;
+  /** Removes a reference. The photo itself stays only as long as a generation still needs it. */
+  removeReference(userId: string, referenceId: string): Promise<void>;
+  /** The bytes of a saved photo for its thumbnail. */
+  getReferenceImage(
+    userId: string,
+    referenceId: string,
+  ): Promise<{ bytes: Uint8Array; mimeType: string }>;
 }
 
 const generationInclude = {
@@ -73,7 +86,10 @@ const generationInclude = {
 type GenerationRow = Prisma.GenerationRequestGetPayload<{ include: typeof generationInclude }>;
 
 function toView(row: GenerationRow): GenerationView {
-  const settings = row.quote.settingsJson as { durationSeconds?: unknown } | null;
+  const settings = row.quote.settingsJson as {
+    durationSeconds?: unknown;
+    templateSlug?: unknown;
+  } | null;
   const duration = typeof settings?.durationSeconds === 'number' ? settings.durationSeconds : 0;
   return {
     id: row.id,
@@ -81,8 +97,13 @@ function toView(row: GenerationRow): GenerationView {
     priceCredits: Number(row.quote.priceCredits),
     durationSeconds: duration,
     createdAt: row.createdAt.toISOString(),
+    ...(typeof settings?.templateSlug === 'string' ? { templateSlug: settings.templateSlug } : {}),
     ...(publicStatus(row.status) === 'FAILED' && row.errorCode ? { errorCode: row.errorCode } : {}),
   };
+}
+
+function toReferenceView(row: { id: string; assetId: string; createdAt: Date }): ReferenceView {
+  return { id: row.id, assetId: row.assetId, createdAt: row.createdAt.toISOString() };
 }
 
 export function createGenerationsService(deps: GenerationsServiceDeps): GenerationsService {
@@ -158,6 +179,7 @@ export function createGenerationsService(deps: GenerationsServiceDeps): Generati
       });
       return templates.map((t) => ({
         slug: t.slug,
+        trending: t.trending,
         title: t.titleRu,
         ...(t.descriptionRu ? { description: t.descriptionRu } : {}),
         category: t.category,
@@ -345,6 +367,85 @@ export function createGenerationsService(deps: GenerationsServiceDeps): Generati
         }
       }
       return toView(created.row);
+    },
+
+    async listReferences(userId) {
+      const rows = await prisma.userReference.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'asc' },
+      });
+      return rows.map(toReferenceView);
+    },
+
+    async addReference(userId, assetId) {
+      return prisma.$transaction(async (tx) => {
+        // The user's wallet lock serializes the limit check against a parallel request.
+        await lockUserAccount(tx, userId);
+        const asset = await tx.asset.findFirst({
+          where: { id: assetId, userId, mediaType: 'IMAGE', status: 'VALIDATED', deletedAt: null },
+          select: { id: true },
+        });
+        if (!asset) throw new GenerationError('ASSET_NOT_FOUND', 'image not found');
+        const existing = await tx.userReference.findUnique({ where: { assetId } });
+        if (existing) return toReferenceView(existing);
+        const count = await tx.userReference.count({ where: { userId } });
+        if (count >= MAX_REFERENCES) {
+          throw new GenerationError('REFERENCE_LIMIT', 'too many saved photos');
+        }
+        // A saved photo is kept until the user removes it: no retention date.
+        await tx.asset.update({ where: { id: assetId }, data: { retentionUntil: null } });
+        return toReferenceView(await tx.userReference.create({ data: { userId, assetId } }));
+      });
+    },
+
+    async removeReference(userId, referenceId) {
+      await prisma
+        .$transaction(async (tx) => {
+          const ref = await tx.userReference.findFirst({
+            where: { id: referenceId, userId },
+            include: { asset: { include: { _count: { select: { generationInputs: true } } } } },
+          });
+          if (!ref) throw new GenerationError('REFERENCE_NOT_FOUND', 'reference not found');
+          await tx.userReference.delete({ where: { id: ref.id } });
+          // Used as the input of a video: that rule (30 days) applies again. Otherwise it goes now.
+          if (ref.asset._count.generationInputs > 0) {
+            await tx.asset.update({
+              where: { id: ref.assetId },
+              data: { retentionUntil: new Date(now().getTime() + UPLOAD_RETENTION_DAYS * DAY_MS) },
+            });
+          } else {
+            await tx.asset.update({
+              where: { id: ref.assetId },
+              data: { status: 'DELETED', deletedAt: now() },
+            });
+          }
+          return {
+            assetId: ref.assetId,
+            key: ref.asset.storageKey,
+            unused: ref.asset._count.generationInputs === 0,
+          };
+        })
+        .then(async (done) => {
+          if (done.unused) {
+            try {
+              await storage.delete(done.key);
+            } catch (err) {
+              logger?.warn(
+                { err, assetId: done.assetId },
+                'could not delete a removed reference file',
+              );
+            }
+          }
+        });
+    },
+
+    async getReferenceImage(userId, referenceId) {
+      const ref = await prisma.userReference.findFirst({
+        where: { id: referenceId, userId, asset: { deletedAt: null } },
+        include: { asset: { select: { storageKey: true, mimeType: true } } },
+      });
+      if (!ref) throw new GenerationError('REFERENCE_NOT_FOUND', 'reference not found');
+      return { bytes: await storage.get(ref.asset.storageKey), mimeType: ref.asset.mimeType };
     },
 
     async get(userId, generationId) {

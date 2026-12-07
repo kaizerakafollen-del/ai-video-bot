@@ -212,6 +212,7 @@ model User {
   walletHolds        WalletHold[]
   paymentOrders      PaymentOrder[]
   assets             Asset[]
+  references         UserReference[]
   quotes             GenerationQuote[]
   generations        GenerationRequest[]
   supportTickets     SupportTicket[]
@@ -526,6 +527,7 @@ model VideoTemplate {
   /// Название эффекта у провайдера (например `bouncy_dance` у Kling Effects).
   effectScene   String   @map("effect_scene") @db.VarChar(64)
   sortOrder     Int      @default(0) @map("sort_order")
+  trending      Boolean  @default(false)
   enabled       Boolean  @default(true)
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -556,10 +558,26 @@ model Asset {
   consent           UserConsent?       @relation(fields: [consentId], references: [id], onDelete: Restrict)
   generationInputs  GenerationInput[]
   generationOutputs GenerationOutput[]
+  reference         UserReference?
 
   @@index([userId, createdAt(sort: Desc)])
   @@index([status, retentionUntil])
   @@map("assets")
+}
+
+/// "Мой референс": a photo the user saved to reuse as the input of later videos (up to 3 per user).
+/// The asset of a reference has no `retention_until`, so the retention cleanup never removes it.
+model UserReference {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  assetId   String   @unique @map("asset_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@map("user_references")
 }
 
 // ───────────────────────────── Generations ─────────────────────────────

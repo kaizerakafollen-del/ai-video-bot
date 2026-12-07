@@ -1,8 +1,11 @@
 import {
+  addReferenceRequestSchema,
   createGenerationRequestSchema,
   generationIdParamsSchema,
+  referenceIdParamsSchema,
   type GenerationView,
   type ModelView,
+  type ReferenceView,
   type TemplateView,
   type UploadResponse,
 } from '@avp/contracts';
@@ -36,6 +39,8 @@ const STATUS_BY_CODE: Record<GenerationErrorCode, number> = {
   TOO_MANY_ACTIVE: 429,
   GENERATION_NOT_FOUND: 404,
   ENQUEUE_FAILED: 503,
+  REFERENCE_NOT_FOUND: 404,
+  REFERENCE_LIMIT: 409,
 };
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -123,6 +128,60 @@ export const generationsPlugin: FastifyPluginAsync<GenerationsPluginOptions> = a
     try {
       const body: GenerationView = await opts.generations.get(user.userId, params.data.id);
       return body;
+    } catch (err) {
+      return fail(reply, req.id, err);
+    }
+  });
+
+  app.get('/references', async (req, reply) => {
+    const user = await activeUser(req, reply);
+    if (!user) return reply;
+    const body: ReferenceView[] = await opts.generations.listReferences(user.userId);
+    return body;
+  });
+
+  app.post('/references', async (req, reply) => {
+    const user = await activeUser(req, reply, { requireConsent: true });
+    if (!user) return reply;
+    const parsed = addReferenceRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'invalid_request', requestId: req.id });
+    }
+    try {
+      const body: ReferenceView = await opts.generations.addReference(
+        user.userId,
+        parsed.data.assetId,
+      );
+      return reply.code(201).send(body);
+    } catch (err) {
+      return fail(reply, req.id, err);
+    }
+  });
+
+  app.delete('/references/:id', async (req, reply) => {
+    const user = await activeUser(req, reply);
+    if (!user) return reply;
+    const params = referenceIdParamsSchema.safeParse(req.params);
+    if (!params.success) return reply.code(404).send({ error: 'not_found', requestId: req.id });
+    try {
+      await opts.generations.removeReference(user.userId, params.data.id);
+      return reply.code(204).send();
+    } catch (err) {
+      return fail(reply, req.id, err);
+    }
+  });
+
+  app.get('/references/:id/image', async (req, reply) => {
+    const user = await activeUser(req, reply);
+    if (!user) return reply;
+    const params = referenceIdParamsSchema.safeParse(req.params);
+    if (!params.success) return reply.code(404).send({ error: 'not_found', requestId: req.id });
+    try {
+      const image = await opts.generations.getReferenceImage(user.userId, params.data.id);
+      return reply
+        .header('content-type', image.mimeType)
+        .header('cache-control', 'private, max-age=300')
+        .send(Buffer.from(image.bytes));
     } catch (err) {
       return fail(reply, req.id, err);
     }

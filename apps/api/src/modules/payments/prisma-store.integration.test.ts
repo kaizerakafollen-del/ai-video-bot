@@ -1,11 +1,11 @@
 /**
  * Integration tests of the Stars payment flow on a REAL Postgres (migrations applied and seed run:
- * the `starter` package must exist). See packages/db/test/ledger.integration.test.ts for how to run.
+ * the seeded p250/p500/p2500 packs must exist). See packages/db/test/ledger.integration.test.ts for how to run.
  */
 import { randomInt, randomUUID } from 'node:crypto';
 import { createPrismaClient } from '@avp/db';
 import { createWalletService } from '@avp/wallet';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPrismaAuthStore } from '../auth/prisma-store.js';
 import { createPaymentsService } from './service.js';
 import { createPrismaPaymentStore } from './prisma-store.js';
@@ -20,6 +20,16 @@ const payments = createPaymentsService({
   api: { createInvoiceLink: async () => 'https://t.me/$test-invoice' },
 });
 
+/** A 100-Star pack for these tests: the sold packs are seeded (see seed.ts), this one is test-only. */
+const TEST_PACK = 'test-pack-100';
+
+beforeAll(async () => {
+  await prisma.topupPackage.upsert({
+    where: { code_version: { code: TEST_PACK, version: 1 } },
+    update: { enabled: true },
+    create: { code: TEST_PACK, name: 'Test', xtrAmount: 100n, creditsAmount: 100n, version: 1 },
+  });
+});
 afterAll(() => prisma.$disconnect());
 
 async function newUser() {
@@ -32,7 +42,7 @@ async function newUser() {
 }
 
 async function newInvoice(userId: string) {
-  const res = await payments.createInvoice(userId, 'starter');
+  const res = await payments.createInvoice(userId, TEST_PACK);
   expect(res.ok).toBe(true);
   const order = await prisma.paymentOrder.findFirstOrThrow({
     where: { userId },
@@ -154,10 +164,20 @@ describe('Stars payment flow (Postgres)', () => {
     expect((await wallet.getBalance(userId)).available).toBe(100n);
   });
 
-  it('lists enabled packages, newest version per code', async () => {
+  it('lists the seeded packs with their bonus, newest version per code', async () => {
     const list = await payments.listPackages();
-    const starter = list.find((p) => p.code === 'starter');
-    expect(starter).toMatchObject({ xtrAmount: 100, credits: 100 });
+    expect(list.find((p) => p.code === 'p250')).toMatchObject({
+      xtrAmount: 250,
+      credits: 250,
+      bonusCredits: 0,
+    });
+    expect(list.find((p) => p.code === 'p500')).toMatchObject({ credits: 525, bonusCredits: 25 });
+    expect(list.find((p) => p.code === 'p2500')).toMatchObject({
+      credits: 2875,
+      bonusCredits: 375,
+    });
+    // The old codes are switched off by the seed.
+    expect(list.map((p) => p.code)).not.toContain('starter');
     expect(new Set(list.map((p) => p.code)).size).toBe(list.length);
   });
 });

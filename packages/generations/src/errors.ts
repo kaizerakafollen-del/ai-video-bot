@@ -9,7 +9,9 @@ export type GenerationErrorCode =
   | 'INSUFFICIENT_FUNDS'
   | 'TOO_MANY_ACTIVE'
   | 'GENERATION_NOT_FOUND'
-  | 'ENQUEUE_FAILED';
+  | 'ENQUEUE_FAILED'
+  | 'REFERENCE_NOT_FOUND'
+  | 'REFERENCE_LIMIT';
 
 export class GenerationError extends Error {
   constructor(

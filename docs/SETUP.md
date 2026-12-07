@@ -163,6 +163,12 @@ pnpm --filter @avp/api run payments:recover -- --order <id заказа> --charg
 
 Реальный fal.ai: адаптера пока нет. Когда он появится, ключ кладётся **только** в локальный `.env` (`FAL_KEY=...`, `PROVIDER_MODE=fal`, `ALLOW_PAID_PROVIDER_CALLS=true`) и никогда не отправляется в чат или в git.
 
+### Витрина и «Мой референс» (Phase 7)
+
+1. После `git pull`: `pnpm install`, `pnpm db:generate`, `pnpm db:migrate:deploy` (таблица `user_references`, колонка `trending`), **заново** `pnpm --filter @avp/db run seed` (новые пакеты пополнения, тренды), затем `docker compose up -d --build`.
+2. Старые пакеты 100/250/1000 выключаются сидом, вместо них 250/500/1000/2500 звёзд с бонусом.
+3. Превью шаблонов: вертикальные кадры 3:4 в `apps/mini-app/public/previews/<slug>.jpg`.
+
 ### Каталог шаблонов (Phase 6)
 
 1. После `git pull`: `pnpm db:migrate:deploy` (новая таблица `video_templates`) и **заново** `pnpm --filter @avp/db run seed` (20 шаблонов и модель `mock-effects-v1`), затем `docker compose up -d --build`.

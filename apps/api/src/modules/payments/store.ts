@@ -15,6 +15,7 @@ export interface PackageRow {
   xtrAmount: bigint;
   /** Credits including the bonus. */
   credits: bigint;
+  bonusCredits: bigint;
 }
 
 export interface OrderRow {
